@@ -1,0 +1,979 @@
+{
+  "format": "drone-com",
+  "version": 1,
+  "name": "5-inch quad with action cam (sample)",
+  "target": {
+    "mode": "thrust",
+    "x": 0,
+    "y": 0,
+    "z": 0
+  },
+  "components": [
+    {
+      "name": "Bottom plate",
+      "mass": 28,
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        100,
+        42,
+        3
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Top plate",
+      "mass": 12,
+      "pos": [
+        0,
+        0,
+        32
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        90,
+        38,
+        2
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Arm front-right",
+      "mass": 14,
+      "pos": [
+        39.8,
+        -39.8,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        -45
+      ],
+      "size": [
+        112,
+        13,
+        5
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Arm front-left",
+      "mass": 14,
+      "pos": [
+        39.8,
+        39.8,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        45
+      ],
+      "size": [
+        112,
+        13,
+        5
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Arm rear-left",
+      "mass": 14,
+      "pos": [
+        -39.8,
+        39.8,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        135
+      ],
+      "size": [
+        112,
+        13,
+        5
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Arm rear-right",
+      "mass": 14,
+      "pos": [
+        -39.8,
+        -39.8,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        -135
+      ],
+      "size": [
+        112,
+        13,
+        5
+      ],
+      "shape": "box",
+      "color": "#30343a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Motor front-right",
+      "mass": 32,
+      "pos": [
+        79.5,
+        -79.5,
+        11.5
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        28,
+        28,
+        18
+      ],
+      "shape": "cylinder",
+      "color": "#b9bfc9",
+      "opacity": 1,
+      "on": true,
+      "thrust": true,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Motor front-left",
+      "mass": 32,
+      "pos": [
+        79.5,
+        79.5,
+        11.5
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        28,
+        28,
+        18
+      ],
+      "shape": "cylinder",
+      "color": "#b9bfc9",
+      "opacity": 1,
+      "on": true,
+      "thrust": true,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Motor rear-left",
+      "mass": 32,
+      "pos": [
+        -79.5,
+        79.5,
+        11.5
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        28,
+        28,
+        18
+      ],
+      "shape": "cylinder",
+      "color": "#b9bfc9",
+      "opacity": 1,
+      "on": true,
+      "thrust": true,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Motor rear-right",
+      "mass": 32,
+      "pos": [
+        -79.5,
+        -79.5,
+        11.5
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        28,
+        28,
+        18
+      ],
+      "shape": "cylinder",
+      "color": "#b9bfc9",
+      "opacity": 1,
+      "on": true,
+      "thrust": true,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Prop front-right",
+      "mass": 4.5,
+      "pos": [
+        79.5,
+        -79.5,
+        24
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        127,
+        127,
+        2
+      ],
+      "shape": "cylinder",
+      "color": "#7fa7ff",
+      "opacity": 0.22,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Prop front-left",
+      "mass": 4.5,
+      "pos": [
+        79.5,
+        79.5,
+        24
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        127,
+        127,
+        2
+      ],
+      "shape": "cylinder",
+      "color": "#7fa7ff",
+      "opacity": 0.22,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Prop rear-left",
+      "mass": 4.5,
+      "pos": [
+        -79.5,
+        79.5,
+        24
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        127,
+        127,
+        2
+      ],
+      "shape": "cylinder",
+      "color": "#7fa7ff",
+      "opacity": 0.22,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Prop rear-right",
+      "mass": 4.5,
+      "pos": [
+        -79.5,
+        -79.5,
+        24
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        127,
+        127,
+        2
+      ],
+      "shape": "cylinder",
+      "color": "#7fa7ff",
+      "opacity": 0.22,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Flight controller + ESC stack",
+      "mass": 18,
+      "pos": [
+        0,
+        0,
+        14
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        36,
+        36,
+        12
+      ],
+      "shape": "box",
+      "color": "#1f8a4c",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "LiPo 6S 1100 mAh",
+      "mass": 190,
+      "pos": [
+        -10,
+        0,
+        52
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        75,
+        35,
+        38
+      ],
+      "shape": "box",
+      "color": "#3a6fd8",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          true,
+          true,
+          false
+        ],
+        "min": [
+          -35,
+          -8,
+          null
+        ],
+        "max": [
+          10,
+          8,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "FPV camera",
+      "mass": 9,
+      "pos": [
+        52,
+        0,
+        16
+      ],
+      "rot": [
+        0,
+        -25,
+        0
+      ],
+      "size": [
+        19,
+        19,
+        20
+      ],
+      "shape": "box",
+      "color": "#26292e",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Digital VTX",
+      "mass": 27,
+      "pos": [
+        -28,
+        0,
+        16
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        30,
+        30,
+        14
+      ],
+      "shape": "box",
+      "color": "#6b7280",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "VTX antenna",
+      "mass": 5,
+      "pos": [
+        -58,
+        0,
+        36
+      ],
+      "rot": [
+        0,
+        -30,
+        0
+      ],
+      "size": [
+        8,
+        8,
+        40
+      ],
+      "shape": "cylinder",
+      "color": "#d6457a",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "ELRS receiver",
+      "mass": 2,
+      "pos": [
+        -44,
+        0,
+        5
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        12,
+        10,
+        3
+      ],
+      "shape": "box",
+      "color": "#8a5cd6",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "GPS module",
+      "mass": 10,
+      "pos": [
+        -48,
+        0,
+        39
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        20,
+        20,
+        8
+      ],
+      "shape": "box",
+      "color": "#c9a227",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          true,
+          false,
+          false
+        ],
+        "min": [
+          -60,
+          null,
+          null
+        ],
+        "max": [
+          -30,
+          null,
+          null
+        ],
+        "cost": 2
+      }
+    },
+    {
+      "name": "XT60 + battery lead",
+      "mass": 12,
+      "pos": [
+        -50,
+        0,
+        26
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        22,
+        12,
+        10
+      ],
+      "shape": "box",
+      "color": "#e0643c",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    },
+    {
+      "name": "Action camera",
+      "mass": 60,
+      "pos": [
+        50,
+        0,
+        47
+      ],
+      "rot": [
+        0,
+        -15,
+        0
+      ],
+      "size": [
+        40,
+        30,
+        26
+      ],
+      "shape": "box",
+      "color": "#111318",
+      "opacity": 1,
+      "on": true,
+      "thrust": false,
+      "opt": {
+        "axes": [
+          false,
+          false,
+          false
+        ],
+        "min": [
+          null,
+          null,
+          null
+        ],
+        "max": [
+          null,
+          null,
+          null
+        ],
+        "cost": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,1374 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drone center of mass</title>
+<meta name="claude:search" content="A 3D center-of-mass calculator for drones. Enter each component's mass, size and position, see the combined center of mass, offset from the thrust center and inertia in a rotatable 3D view, drag parts with the mouse, save named configurations, import Fusion 360 exports and let an optimizer move parts to hit a target balance point. Looks like a light CAD viewer with a parts table beside it.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering tool used at the bench
+   IDEA a CAD inspector: model viewport beside a property sheet, COM drawn with the drafting symbol
+   PICTURE the live 3D drone with the quartered COM marker, its drop line and the green thrust axis
+   COLOUR white ground, near-black ink, signal green for target/thrust, COM in drafting yellow + ink
+   TYPE Space Grotesk 500 for figures and headings + Inter for text
+   LAYOUT laptop: viewport fills the left, 440px property panel right; phone: viewport sticky on top (50svh), panel below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1013);--ink:light-dark(#0b0b10,#eceef2);--muted:light-dark(#5b6170,#9ba2ae);--line:light-dark(#e2e5ea,#272b33);--panel:light-dark(#f5f6f8,#151820);--view:light-dark(#eef1f5,#12151a);--grid1:light-dark(#c3c9d2,#363c47);--grid2:light-dark(#dde1e7,#22262e);--accent:light-dark(#00a862,#29d08a);--accent-ink:light-dark(#ffffff,#05150d);--warn:light-dark(#b42318,#ff7a6e);--com:#f5c400;--hud:light-dark(rgba(255,255,255,.92),rgba(18,21,26,.9))}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+h1,h2,h3,.fig-n{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:500;letter-spacing:-.02em}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+.top h1{font-size:24px;line-height:1.05;margin:0;white-space:nowrap}
+.top .name{flex:1 1 220px;max-width:420px;border:1px solid transparent;background:transparent;border-radius:6px;padding:6px 8px;font-size:15px;color:var(--muted)}
+.top .name:hover,.top .name:focus{border-color:var(--line);color:var(--ink);outline:none}
+.top .act{display:flex;gap:6px;margin-left:auto}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:0}
+.view{position:relative;background:var(--view);min-height:0;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);padding:24px;text-align:center}
+.vtools{position:absolute;top:10px;left:max(10px,env(safe-area-inset-left,0px));right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.vtools>*{pointer-events:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--hud)}
+.seg button{border:0;background:transparent;padding:6px 10px;cursor:pointer;border-right:1px solid var(--line);min-height:32px}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:hover:not([aria-pressed=true]){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.seg select{border:0;background:transparent;padding:6px 8px;min-height:32px}
+.hud{position:absolute;left:max(10px,env(safe-area-inset-left,0px));bottom:10px;background:var(--hud);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:250px;backdrop-filter:blur(6px)}
+.hud-h{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.sym{width:16px;height:16px;border-radius:50%;background:conic-gradient(#111 0 25%,var(--com) 0 50%,#111 0 75%,var(--com) 0);box-shadow:0 0 0 1px #111;flex:none}
+.xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:baseline;margin:4px 0 6px}
+.xyz small{color:var(--muted);margin-right:3px}
+.xyz b{font:500 22px/1.1 "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.xyz .u{color:var(--muted);font-size:12px}
+.hud-row{display:flex;justify-content:space-between;gap:16px;font-size:13px;border-top:1px solid var(--line);padding-top:5px;margin-top:5px}
+.hud-row span{color:var(--muted)}
+.hud-row b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hint{position:absolute;right:10px;bottom:10px;color:var(--muted);font-size:12px;max-width:260px;text-align:right;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:6px;padding:5px 8px;font-size:12px;white-space:nowrap;transform:translate(12px,12px);z-index:5}
+.lbl{position:absolute;transform:translate(-50%,-140%);font-size:11px;padding:1px 5px;border-radius:4px;background:var(--hud);border:1px solid var(--line);white-space:nowrap;pointer-events:none}
+.panel{border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;background:var(--bg)}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 max(8px,env(safe-area-inset-right,0px)) 0 8px;background:var(--bg);overflow-x:auto}
+.tabs button{border:0;background:none;padding:12px 10px 10px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;font-weight:500}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.panes{overflow:auto;padding:14px max(16px,env(safe-area-inset-right,0px)) 32px 16px}
+.pane h2{font-size:18px;margin:18px 0 8px}
+.pane h2:first-child{margin-top:2px}
+.pane p{margin:6px 0}
+.note{color:var(--muted);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 11px;cursor:pointer;min-height:34px;white-space:nowrap}
+.btn:hover{background:var(--panel)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.pri:hover{filter:brightness(1.05)}
+.btn.danger{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+.parts th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:4px 3px;border-bottom:1px solid var(--line)}
+.parts td{padding:2px 3px;border-bottom:1px solid var(--line);vertical-align:middle}
+.parts tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.parts tr.off td{opacity:.5}
+.parts input[type=text],.parts input[type=number]{width:100%;border:1px solid transparent;background:transparent;border-radius:5px;padding:4px 4px;font-size:13px;font-variant-numeric:tabular-nums}
+.parts input:hover{border-color:var(--line)}
+.parts input:focus{border-color:var(--accent);outline:none;background:var(--bg)}
+.parts td.n{width:58px}
+.parts td.m{width:64px}
+.nm{display:flex;align-items:center;gap:4px}
+.sw{width:10px;height:10px;border-radius:3px;flex:none}
+.share{height:3px;background:var(--line);border-radius:2px;margin:0 4px 3px 18px}
+.share i{display:block;height:100%;background:var(--muted);border-radius:2px}
+input[type=number]{-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel);margin-top:14px}
+.card h3{font-size:16px;margin:0 0 8px;display:flex;gap:8px;align-items:center}
+.fgrid{display:grid;grid-template-columns:92px repeat(3,minmax(0,1fr));gap:6px 8px;align-items:center}
+.fgrid label,.fgrid .lab{font-size:13px;color:var(--muted)}
+.fgrid input,.fgrid select,.field{width:100%;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:6px 7px;font-size:14px;min-height:34px}
+.fgrid input:focus,.fgrid select:focus,.field:focus{outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent);border-color:var(--accent)}
+.fgrid .span3{grid-column:span 3}
+.axh{font-size:12px;color:var(--muted);text-align:center}
+.chk{display:flex;gap:7px;align-items:center;cursor:pointer;font-size:14px}
+.chk input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.res{border-left:3px solid var(--accent);padding:8px 10px;background:var(--panel);border-radius:0 8px 8px 0;margin-top:10px}
+.res.bad{border-left-color:var(--warn)}
+.mono{font-variant-numeric:tabular-nums}
+.tbl th,.tbl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal}
+.tbl th{font-weight:500;color:var(--muted);font-size:12px}
+.cfg{list-style:none;margin:8px 0 0;padding:0}
+.cfg li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center}
+.cfg .t{font-weight:600}
+.cfg .s{grid-column:1;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.cfg .b{grid-row:1/span 2;grid-column:2;display:flex;gap:4px}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--muted);font-weight:500;margin-left:6px}
+textarea.field{min-height:120px;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+pre.code{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:280px;overflow:auto;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+ol.steps{padding-left:20px;margin:6px 0}
+ol.steps li{margin:3px 0}
+details summary{cursor:pointer;font-weight:500;padding:4px 0}
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;z-index:20;max-width:90vw}
+kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+#probe{position:absolute;width:0;height:0;overflow:hidden}
+@media(max-width:860px){
+body{overflow:auto}
+#app{height:auto;display:block}
+.main{display:block}
+.view{position:sticky;top:0;height:50svh;z-index:3;border-bottom:1px solid var(--line)}
+.panel{border-left:0;display:block}
+.tabs{position:sticky;top:50svh;z-index:2}
+.panes{overflow:visible;padding-left:max(16px,env(safe-area-inset-left,0px))}
+.hud{min-width:0;padding:6px 9px;left:8px;bottom:8px}
+.xyz{margin:2px 0 3px}
+.xyz b{font-size:16px}
+.hud-row{font-size:12px;padding-top:3px;margin-top:3px}
+}
+@media(max-width:1200px){.hint{display:none}}
+@media(max-width:420px){.fgrid{grid-template-columns:70px repeat(3,minmax(0,1fr))}.top h1{font-size:20px}}
+</style>
+
+<div id="app">
+  <header class="top">
+    <h1>Drone center of mass</h1>
+    <input id="docName" class="name" aria-label="Configuration name" spellcheck="false">
+    <div class="act">
+      <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    </div>
+  </header>
+  <div class="main">
+    <section class="view" id="view" aria-label="3D view">
+      <div class="loading" id="loading">Loading 3D view…</div>
+      <div id="labels"></div>
+      <div class="vtools">
+        <div class="seg" role="group" aria-label="Gizmo mode">
+          <button id="modeMove" aria-pressed="true" title="Move gizmo (W)">Move</button>
+          <button id="modeRot" aria-pressed="false" title="Rotate gizmo (E)">Rotate</button>
+        </div>
+        <div class="seg"><select id="snapSel" aria-label="Snap">
+          <option value="0">Snap off</option><option value="0.5">Snap 0.5 mm</option><option value="1" selected>Snap 1 mm</option><option value="5">Snap 5 mm</option><option value="10">Snap 10 mm</option>
+        </select></div>
+        <div class="seg" role="group" aria-label="View">
+          <button id="vFit" title="Fit (F)">Fit</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="iso">3D</button>
+        </div>
+        <div class="seg"><button id="lblBtn" aria-pressed="false">Labels</button></div>
+      </div>
+      <div class="hud" id="hud" aria-live="polite">
+        <div class="hud-h"><span class="sym" aria-hidden="true"></span>Center of mass</div>
+        <div class="xyz"><div><small>x</small><b id="cx">–</b></div><div><small>y</small><b id="cy">–</b></div><div><small>z</small><b id="cz">–</b></div><span class="u">mm</span></div>
+        <div class="hud-row"><span>Total mass</span><b id="mTot">–</b></div>
+        <div class="hud-row"><span id="dLbl">Offset from thrust center</span><b id="dTot">–</b></div>
+      </div>
+      <div class="hint">Drag a part to slide it horizontally · <kbd>Shift</kbd>-drag to lift it · right-drag pans · scroll zooms</div>
+      <div class="tip" id="tip" hidden></div>
+    </section>
+
+    <aside class="panel">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="parts" aria-selected="true">Parts</button>
+        <button role="tab" data-tab="opt" aria-selected="false">Optimize</button>
+        <button role="tab" data-tab="inertia" aria-selected="false">Inertia</button>
+        <button role="tab" data-tab="files" aria-selected="false">Save &amp; import</button>
+      </nav>
+      <div class="panes">
+        <div class="pane" id="tab-parts">
+          <div class="row" style="justify-content:space-between">
+            <div class="row">
+              <button class="btn pri" id="addBtn">Add part</button>
+              <button class="btn" id="dupBtn" title="Duplicate (D)">Duplicate</button>
+              <button class="btn danger" id="delBtn" title="Delete (Del)">Delete</button>
+            </div>
+            <span class="note" id="partCount"></span>
+          </div>
+          <div class="scroll" style="margin-top:8px">
+            <table class="parts">
+              <thead><tr><th title="Include in calculation">On</th><th>Part</th><th>Mass g</th><th>x mm</th><th>y mm</th><th>z mm</th></tr></thead>
+              <tbody id="partsBody"></tbody>
+            </table>
+          </div>
+          <p class="note" style="margin-top:8px">Axes: x forward, y left, z up. Positions are each part's own center of mass. Untick “On” to see the balance without a part.</p>
+          <div id="editor"></div>
+        </div>
+
+        <div class="pane" id="tab-opt" hidden>
+          <h2>Target point</h2>
+          <div class="row">
+            <label class="chk"><input type="radio" name="tmode" value="thrust" id="tmThrust"> Thrust center (average of parts marked as thrust points)</label>
+            <label class="chk"><input type="radio" name="tmode" value="custom" id="tmCustom"> Custom point</label>
+          </div>
+          <div class="fgrid" style="margin-top:8px">
+            <span></span><span class="axh">x</span><span class="axh">y</span><span class="axh">z</span>
+            <label>Target mm</label>
+            <input type="number" step="0.1" id="tx" aria-label="Target x"><input type="number" step="0.1" id="ty" aria-label="Target y"><input type="number" step="0.1" id="tz" aria-label="Target z">
+          </div>
+          <p class="note" id="thrustNote"></p>
+
+          <h2>Find part positions</h2>
+          <p class="note">Tick the axes each part may slide along. The solver finds the smallest moves that put the center of mass on the target, inside each part's limits (set limits and a “move cost” in the part's editor).</p>
+          <div class="row" style="margin:6px 0 4px">
+            <span class="note">Match target on</span>
+            <label class="chk"><input type="checkbox" id="oax0" checked> x</label>
+            <label class="chk"><input type="checkbox" id="oax1" checked> y</label>
+            <label class="chk"><input type="checkbox" id="oax2"> z</label>
+          </div>
+          <div class="scroll"><table class="tbl" id="optTable"></table></div>
+          <div class="row" style="margin-top:10px"><button class="btn pri" id="runOpt">Find positions</button></div>
+          <div id="optResult"></div>
+        </div>
+
+        <div class="pane" id="tab-inertia" hidden>
+          <h2>Inertia about the center of mass</h2>
+          <p class="note">Each part is treated as a uniform solid of its shape and size, rotated as shown, then moved to the combined center of mass with the parallel-axis theorem. Units g·m² (= 10⁻³ kg·m²).</p>
+          <div class="scroll"><table class="tbl" id="inTable"></table></div>
+          <h2>Principal moments</h2>
+          <div class="scroll"><table class="tbl" id="prTable"></table></div>
+          <h2>Mass by part</h2>
+          <div class="scroll"><table class="tbl" id="massTable"></table></div>
+        </div>
+
+        <div class="pane" id="tab-files" hidden>
+          <h2>Configurations</h2>
+          <p class="note" id="storeNote">Saved in this browser.</p>
+          <div class="row">
+            <button class="btn pri" id="saveBtn">Save</button>
+            <button class="btn" id="saveAsBtn">Save as copy</button>
+          </div>
+          <ul class="cfg" id="cfgList"></ul>
+
+          <h2>Export</h2>
+          <div class="row">
+            <button class="btn" id="expJson">Download JSON</button>
+            <button class="btn" id="expCsv">Download CSV</button>
+          </div>
+          <div id="expWrap" hidden style="margin-top:8px">
+            <p class="note">If no download started, copy the text below and save it as a file.</p>
+            <textarea class="field" id="expText" readonly spellcheck="false" style="width:100%"></textarea>
+            <button class="btn" id="copyExp">Copy</button>
+          </div>
+
+          <h2>Import</h2>
+          <p class="note">Accepts this app's JSON, the Fusion 360 export below, or a CSV with columns like <code>name, mass, x, y, z</code> (optional <code>size_x, size_y, size_z, shape, color</code>).</p>
+          <div class="fgrid" style="grid-template-columns:110px minmax(0,1fr) minmax(0,1fr)">
+            <label for="impMode">Mode</label>
+            <select id="impMode" style="grid-column:span 2"><option value="replace">Replace current parts</option><option value="append">Add to current parts</option></select>
+            <label>CSV units</label>
+            <select id="impLen" aria-label="CSV length unit"><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option><option value="25.4">inch</option></select>
+            <select id="impMass" aria-label="CSV mass unit"><option value="1">g</option><option value="1000">kg</option><option value="28.3495">oz</option><option value="453.592">lb</option></select>
+          </div>
+          <label class="chk" style="margin:8px 0"><input type="checkbox" id="impYup"> Source model is Y-up (convert to Z-up)</label>
+          <div class="row"><input type="file" id="impFile" accept=".json,.csv,.txt,application/json,text/csv"></div>
+          <details style="margin-top:8px"><summary>Paste text instead</summary>
+            <textarea class="field" id="impText" spellcheck="false" style="width:100%" placeholder="name,mass,x,y,z&#10;Battery,190,-10,0,52"></textarea>
+            <button class="btn" id="impPaste">Import pasted text</button>
+          </details>
+          <p id="impMsg" class="note"></p>
+
+          <h2>From Fusion 360</h2>
+          <ol class="steps">
+            <li>Assign real physical materials (or mass overrides) to your components in Fusion.</li>
+            <li>In Fusion: <b>Utilities → Add-Ins → Scripts and Add-Ins</b>, create a new Python script named <code>ExportDroneCOM</code>, and replace its code with the script below.</li>
+            <li>Run it with your drone design open. Choose top-level components or every component, then save the JSON.</li>
+            <li>Import the JSON above. Parts with “motor” in the name are marked as thrust points.</li>
+          </ol>
+          <details><summary>Fusion script (Python)</summary>
+            <div class="row" style="margin:6px 0"><button class="btn" id="copyPy">Copy script</button><button class="btn" id="dlPy">Download .py</button></div>
+            <pre class="code" id="pyCode"></pre>
+          </details>
+
+          <h2>Start over</h2>
+          <div class="row">
+            <button class="btn" id="loadSample">Load sample quad</button>
+            <button class="btn danger" id="newEmpty">New empty drone</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<span id="probe" aria-hidden="true"></span>
+
+<script type="text/plain" id="fusionSrc">"""
+Export Drone COM - Autodesk Fusion (Fusion 360) script.
+
+Writes the components of the open design (mass, center of mass and
+bounding box) to a JSON file that the "Drone center of mass" app imports.
+
+Install: Utilities > Add-Ins > Scripts and Add-Ins, create a Python script
+named ExportDroneCOM and replace its code with this file. Then Run it.
+
+Output units are millimetres and grams in the design's root coordinates.
+Masses come from the physical materials assigned in Fusion, so assign real
+materials (or override the masses in the app) before exporting.
+"""
+import json
+import re
+import traceback
+
+import adsk.core
+import adsk.fusion
+
+CM_TO_MM = 10.0
+KG_TO_G = 1000.0
+PALETTE = ["#3a6fd8", "#e0643c", "#1f8a4c", "#8a5cd6",
+           "#c9a227", "#2aa3b8", "#d6457a", "#6b7280"]
+THRUST_NAME = re.compile(r"motor", re.IGNORECASE)
+
+
+def physical(entity):
+    """Physical properties at high accuracy where the API offers it."""
+    try:
+        return entity.getPhysicalProperties(
+            adsk.fusion.CalculationAccuracy.HighCalculationAccuracy)
+    except Exception:
+        return entity.physicalProperties
+
+
+def box_of(bb):
+    return ([bb.minPoint.x, bb.minPoint.y, bb.minPoint.z],
+            [bb.maxPoint.x, bb.maxPoint.y, bb.maxPoint.z])
+
+
+def union(boxes):
+    boxes = [b for b in boxes if b]
+    if not boxes:
+        return None
+    lo = [min(b[0][i] for b in boxes) for i in range(3)]
+    hi = [max(b[1][i] for b in boxes) for i in range(3)]
+    return lo, hi
+
+
+def make_part(name, mass_kg, moment, box, index, on):
+    """moment = mass * center of mass (kg*cm); box = (lo, hi) in cm."""
+    lo, hi = box
+    if mass_kg > 0:
+        com = [m / mass_kg for m in moment]
+    else:
+        com = [(a + b) / 2.0 for a, b in zip(lo, hi)]
+    return {
+        "name": name,
+        "mass": round(mass_kg * KG_TO_G, 4),
+        "pos": [round(v * CM_TO_MM, 3) for v in com],
+        "size": [round(max((b - a) * CM_TO_MM, 0.1), 3) for a, b in zip(lo, hi)],
+        "rot": [0, 0, 0],
+        "shape": "box",
+        "color": PALETTE[index % len(PALETTE)],
+        "on": bool(on),
+        "thrust": bool(THRUST_NAME.search(name)),
+    }
+
+
+def run(context):
+    ui = None
+    try:
+        app = adsk.core.Application.get()
+        ui = app.userInterface
+        design = adsk.fusion.Design.cast(app.activeProduct)
+        if not design:
+            ui.messageBox("Open a design (not a drawing) first.", "Export Drone COM")
+            return
+        root = design.rootComponent
+
+        answer = ui.messageBox(
+            "How should parts be grouped?\n\n"
+            "Yes: one part per top-level component\n"
+            "      (a motor sub-assembly becomes one part)\n"
+            "No:  one part per component, at every level",
+            "Export Drone COM",
+            adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
+            adsk.core.MessageBoxIconTypes.QuestionIconType)
+        if answer == adsk.core.DialogResults.DialogCancel:
+            return
+        top_only = answer == adsk.core.DialogResults.DialogYes
+
+        parts, massless = [], []
+
+        # Bodies that live directly in the root component.
+        for body in root.bRepBodies:
+            if not body.isSolid:
+                continue
+            pp = physical(body)
+            c = pp.centerOfMass
+            parts.append(make_part(body.name, pp.mass,
+                                   [pp.mass * c.x, pp.mass * c.y, pp.mass * c.z],
+                                   box_of(body.boundingBox), len(parts),
+                                   body.isLightBulbOn))
+
+        occurrences = root.occurrences if top_only else root.allOccurrences
+        for occ in occurrences:
+            pp = physical(occ)
+            mass = pp.mass
+            c = pp.centerOfMass
+            moment = [mass * c.x, mass * c.y, mass * c.z]
+            box = box_of(occ.boundingBox)
+            name = occ.name if top_only else occ.fullPathName.replace("+", " / ")
+
+            if not top_only and occ.childOccurrences.count > 0:
+                # Keep only this component's own bodies: subtract the children,
+                # which are exported as parts of their own.
+                for child in occ.childOccurrences:
+                    cp = physical(child)
+                    cc = cp.centerOfMass
+                    mass -= cp.mass
+                    moment = [moment[0] - cp.mass * cc.x,
+                              moment[1] - cp.mass * cc.y,
+                              moment[2] - cp.mass * cc.z]
+                own = [b for b in occ.bRepBodies if b.isSolid]
+                if not own:
+                    continue
+                box = union([box_of(b.boundingBox) for b in own]) or box
+                if mass < 1e-9:
+                    mass = 0.0
+
+            if mass <= 0:
+                massless.append(name)
+            parts.append(make_part(name, mass, moment, box, len(parts), occ.isVisible))
+
+        if not parts:
+            ui.messageBox("No solid bodies found in this design.", "Export Drone COM")
+            return
+
+        doc_name = app.activeDocument.name if app.activeDocument else "drone"
+        out = {
+            "format": "drone-com",
+            "version": 1,
+            "name": doc_name,
+            "source": "fusion360",
+            "units": {"length": "mm", "mass": "g"},
+            "target": {"mode": "thrust", "x": 0, "y": 0, "z": 0},
+            "components": parts,
+        }
+
+        dlg = ui.createFileDialog()
+        dlg.title = "Save parts for the Drone center of mass app"
+        dlg.filter = "JSON files (*.json)"
+        dlg.initialFilename = re.sub(r'[\\/:*?"<>|]+', "_", doc_name) + "-parts.json"
+        if dlg.showSave() != adsk.core.DialogResults.DialogOK:
+            return
+        with open(dlg.filename, "w", encoding="utf-8") as fh:
+            json.dump(out, fh, indent=2)
+
+        total = sum(p["mass"] for p in parts)
+        msg = "Exported {} parts, {:.1f} g in total, to\n{}".format(len(parts), total, dlg.filename)
+        if massless:
+            msg += "\n\nNo mass (assign a material or set the mass in the app):\n  " + \
+                   "\n  ".join(massless[:15]) + ("\n  ..." if len(massless) > 15 else "")
+        msg += "\n\nIf this design is Y-up, tick 'Source model is Y-up' when importing."
+        ui.messageBox(msg, "Export Drone COM")
+    except Exception:
+        if ui:
+            ui.messageBox("Export failed:\n{}".format(traceback.format_exc()), "Export Drone COM")
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/TransformControls.js"></script>
+<script>
+{
+/* ---------- data ---------- */
+const WORK_KEY = 'droneCOM.v1.work', CFG_KEY = 'droneCOM.v1.configs', UI_KEY = 'droneCOM.v1.ui';
+const PALETTE = ['#3a6fd8', '#e0643c', '#1f8a4c', '#8a5cd6', '#c9a227', '#2aa3b8', '#d6457a', '#6b7280'];
+const SHAPES = ['box', 'cylinder', 'sphere'];
+const CF = '#30343a', MOTOR = '#b9bfc9', PROP = '#7fa7ff';
+const S = (name, mass, pos, size, o = {}) => Object.assign({ name, mass, pos, size }, o);
+const motor = (n, x, y) => S('Motor ' + n, 32, [x, y, 11.5], [28, 28, 18], { shape: 'cylinder', color: MOTOR, thrust: true });
+const prop = (n, x, y) => S('Prop ' + n, 4.5, [x, y, 24], [127, 127, 2], { shape: 'cylinder', color: PROP, opacity: 0.22 });
+const SAMPLE = {
+  name: '5-inch quad with action cam (sample)', target: { mode: 'thrust', x: 0, y: 0, z: 0 },
+  components: [
+    S('Bottom plate', 28, [0, 0, 0], [100, 42, 3], { color: CF }),
+    S('Top plate', 12, [0, 0, 32], [90, 38, 2], { color: CF }),
+    S('Arm front-right', 14, [39.8, -39.8, 0], [112, 13, 5], { rot: [0, 0, -45], color: CF }),
+    S('Arm front-left', 14, [39.8, 39.8, 0], [112, 13, 5], { rot: [0, 0, 45], color: CF }),
+    S('Arm rear-left', 14, [-39.8, 39.8, 0], [112, 13, 5], { rot: [0, 0, 135], color: CF }),
+    S('Arm rear-right', 14, [-39.8, -39.8, 0], [112, 13, 5], { rot: [0, 0, -135], color: CF }),
+    motor('front-right', 79.5, -79.5), motor('front-left', 79.5, 79.5), motor('rear-left', -79.5, 79.5), motor('rear-right', -79.5, -79.5),
+    prop('front-right', 79.5, -79.5), prop('front-left', 79.5, 79.5), prop('rear-left', -79.5, 79.5), prop('rear-right', -79.5, -79.5),
+    S('Flight controller + ESC stack', 18, [0, 0, 14], [36, 36, 12], { color: '#1f8a4c' }),
+    S('LiPo 6S 1100 mAh', 190, [-10, 0, 52], [75, 35, 38], { color: '#3a6fd8', opt: { axes: [true, true, false], min: [-35, -8, null], max: [10, 8, null], cost: 1 } }),
+    S('FPV camera', 9, [52, 0, 16], [19, 19, 20], { rot: [0, -25, 0], color: '#26292e' }),
+    S('Digital VTX', 27, [-28, 0, 16], [30, 30, 14], { color: '#6b7280' }),
+    S('VTX antenna', 5, [-58, 0, 36], [8, 8, 40], { shape: 'cylinder', rot: [0, -30, 0], color: '#d6457a' }),
+    S('ELRS receiver', 2, [-44, 0, 5], [12, 10, 3], { color: '#8a5cd6' }),
+    S('GPS module', 10, [-48, 0, 39], [20, 20, 8], { color: '#c9a227', opt: { axes: [true, false, false], min: [-60, null, null], max: [-30, null, null], cost: 2 } }),
+    S('XT60 + battery lead', 12, [-50, 0, 26], [22, 12, 10], { color: '#e0643c' }),
+    S('Action camera', 60, [50, 0, 47], [40, 30, 26], { rot: [0, -15, 0], color: '#111318' }),
+  ]
+};
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v, d = 0) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+const optNum = v => (v === null || v === undefined || v === '') ? null : (Number.isFinite(+v) ? +v : null);
+const r2 = v => Math.round(v * 100) / 100;
+const f1 = v => Number.isFinite(v) ? (Math.round(v * 10) / 10).toFixed(1) : '–';
+const sg = v => { const s = f1(v); return (v >= 0.05 ? '+' : '') + s; };
+const fm = v => v >= 1000 ? (v / 1000).toFixed(3) + ' kg' : f1(v) + ' g';
+const deg = Math.PI / 180;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+
+function normPart(p, i = 0) {
+  p = p || {};
+  const a3 = (v, d) => [0, 1, 2].map(k => num(v?.[k], d[k]));
+  return {
+    id: typeof p.id === 'string' && p.id ? p.id : uid(),
+    name: String(p.name ?? ('Part ' + (i + 1))).slice(0, 120),
+    mass: Math.max(0, num(p.mass)),
+    pos: a3(p.pos, [0, 0, 0]),
+    rot: a3(p.rot, [0, 0, 0]),
+    size: a3(p.size, [20, 20, 20]).map(v => Math.max(0.1, v)),
+    shape: SHAPES.includes(p.shape) ? p.shape : 'box',
+    color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : PALETTE[i % PALETTE.length],
+    opacity: Math.min(1, Math.max(0.1, num(p.opacity, 1))),
+    on: p.on !== false,
+    thrust: !!p.thrust,
+    opt: {
+      axes: [0, 1, 2].map(k => !!p.opt?.axes?.[k]),
+      min: [0, 1, 2].map(k => optNum(p.opt?.min?.[k])),
+      max: [0, 1, 2].map(k => optNum(p.opt?.max?.[k])),
+      cost: Math.max(0.01, num(p.opt?.cost, 1))
+    }
+  };
+}
+function normDoc(d) {
+  d = d || {};
+  const t = d.target || {};
+  return {
+    format: 'drone-com', version: 1,
+    name: String(d.name || 'Untitled drone').slice(0, 120),
+    target: { mode: t.mode === 'custom' ? 'custom' : 'thrust', x: num(t.x), y: num(t.y), z: num(t.z) },
+    components: (Array.isArray(d.components) ? d.components : []).map(normPart)
+  };
+}
+
+/* ---------- physics ---------- */
+function massProps(parts) {
+  let M = 0; const s = [0, 0, 0];
+  for (const p of parts) { if (!p.on) continue; M += p.mass; for (let k = 0; k < 3; k++) s[k] += p.mass * p.pos[k]; }
+  return { M, com: M > 0 ? s.map(v => v / M) : null };
+}
+function thrustCentre(parts) {
+  const t = parts.filter(p => p.on && p.thrust);
+  return t.length ? [0, 1, 2].map(k => t.reduce((a, p) => a + p.pos[k], 0) / t.length) : null;
+}
+function targetPoint(d) {
+  if (d.target.mode === 'thrust') { const t = thrustCentre(d.components); if (t) return t; }
+  return [d.target.x, d.target.y, d.target.z];
+}
+const mm3 = (A, B) => A.map((r, i) => B[0].map((_, j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+const tr3 = A => [0, 1, 2].map(i => [A[0][i], A[1][i], A[2][i]]);
+function rotMat(r) { // same convention as three.js Euler 'XYZ': R = Rx * Ry * Rz
+  const [a, b, c] = r.map(v => v * deg);
+  const Rx = [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]];
+  const Ry = [[Math.cos(b), 0, Math.sin(b)], [0, 1, 0], [-Math.sin(b), 0, Math.cos(b)]];
+  const Rz = [[Math.cos(c), -Math.sin(c), 0], [Math.sin(c), Math.cos(c), 0], [0, 0, 1]];
+  return mm3(mm3(Rx, Ry), Rz);
+}
+function localInertia(p) {
+  const [x, y, z] = p.size, m = p.mass;
+  if (p.shape === 'cylinder') { const a = x / 2, b = y / 2; return [m * (b * b / 4 + z * z / 12), m * (a * a / 4 + z * z / 12), m * (a * a + b * b) / 4]; }
+  if (p.shape === 'sphere') { const a = x / 2, b = y / 2, c = z / 2; return [m * (b * b + c * c) / 5, m * (a * a + c * c) / 5, m * (a * a + b * b) / 5]; }
+  return [m * (y * y + z * z) / 12, m * (x * x + z * z) / 12, m * (x * x + y * y) / 12];
+}
+function inertiaTensor(parts, com) { // g*mm^2 about com
+  const I = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of parts) {
+    if (!p.on || !p.mass) continue;
+    const L = localInertia(p), R = rotMat(p.rot);
+    const Iw = mm3(mm3(R, [[L[0], 0, 0], [0, L[1], 0], [0, 0, L[2]]]), tr3(R));
+    const d = p.pos.map((v, k) => v - com[k]), dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) I[i][j] += Iw[i][j] + p.mass * ((i === j ? dd : 0) - d[i] * d[j]);
+  }
+  return I;
+}
+function eigSym(A) { // eigenvalues of a symmetric 3x3, descending
+  const p1 = A[0][1] ** 2 + A[0][2] ** 2 + A[1][2] ** 2;
+  if (p1 < 1e-18 * (Math.abs(A[0][0]) + Math.abs(A[1][1]) + Math.abs(A[2][2]) + 1e-30)) return [A[0][0], A[1][1], A[2][2]].sort((a, b) => b - a);
+  const q = (A[0][0] + A[1][1] + A[2][2]) / 3;
+  const p = Math.sqrt(((A[0][0] - q) ** 2 + (A[1][1] - q) ** 2 + (A[2][2] - q) ** 2 + 2 * p1) / 6);
+  const B = A.map((r, i) => r.map((v, j) => (v - (i === j ? q : 0)) / p));
+  const det = B[0][0] * (B[1][1] * B[2][2] - B[1][2] * B[2][1]) - B[0][1] * (B[1][0] * B[2][2] - B[1][2] * B[2][0]) + B[0][2] * (B[1][0] * B[2][1] - B[1][1] * B[2][0]);
+  const r = Math.max(-1, Math.min(1, det / 2)), phi = Math.acos(r) / 3;
+  const e1 = q + 2 * p * Math.cos(phi), e3 = q + 2 * p * Math.cos(phi + 2 * Math.PI / 3);
+  return [e1, 3 * q - e1 - e3, e3];
+}
+/* Minimum-movement solver. COM is linear in positions, so each axis is independent:
+   minimise sum(w_i * d_i^2) subject to sum(m_i * d_i) = M * (target - com), lo_i <= d_i <= hi_i.
+   KKT gives d_i = clamp(lambda * m_i / w_i, lo_i, hi_i); find lambda by bisection. */
+function optimize(d, axes) {
+  const parts = d.components.filter(p => p.on);
+  const { M, com } = massProps(parts);
+  if (!com) return { error: 'Add some parts with mass first.' };
+  const target = targetPoint(d);
+  const delta = new Map(parts.map(p => [p.id, [0, 0, 0]]));
+  const notes = [];
+  for (let a = 0; a < 3; a++) {
+    if (!axes[a]) continue;
+    const D = M * (target[a] - com[a]);
+    const items = parts.filter(p => p.opt.axes[a] && p.mass > 0).map(p => ({
+      p, m: p.mass, w: p.opt.cost,
+      lo: p.opt.min[a] == null ? -Infinity : p.opt.min[a] - p.pos[a],
+      hi: p.opt.max[a] == null ? Infinity : p.opt.max[a] - p.pos[a]
+    })).map(it => it.lo > it.hi ? Object.assign(it, { hi: it.lo }) : it);
+    if (!items.length) { if (Math.abs(D / M) > 0.05) notes.push('No part may move along ' + 'xyz'[a] + '.'); continue; }
+    const f = l => items.reduce((s, it) => s + it.m * Math.min(it.hi, Math.max(it.lo, l * it.m / it.w)), 0);
+    const fmax = items.reduce((s, it) => s + it.m * it.hi, 0), fmin = items.reduce((s, it) => s + it.m * it.lo, 0);
+    let lam;
+    if (D >= fmax) lam = Infinity; else if (D <= fmin) lam = -Infinity;
+    else {
+      let lo = -1, hi = 1;
+      while (f(hi) < D && hi < 1e15) hi *= 2;
+      while (f(lo) > D && lo > -1e15) lo *= 2;
+      for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (f(mid) < D) lo = mid; else hi = mid; }
+      lam = (lo + hi) / 2;
+    }
+    for (const it of items) {
+      const v = lam === Infinity ? it.hi : lam === -Infinity ? it.lo : Math.min(it.hi, Math.max(it.lo, lam * it.m / it.w));
+      delta.get(it.p.id)[a] = Number.isFinite(v) ? v : 0;
+    }
+  }
+  const moves = parts.filter(p => delta.get(p.id).some(v => Math.abs(v) > 1e-6)).map(p => ({ id: p.id, name: p.name, from: p.pos.slice(), to: p.pos.map((v, k) => r2(v + delta.get(p.id)[k])) }));
+  const after = massProps(parts.map(p => { const mv = moves.find(m => m.id === p.id); return mv ? Object.assign({}, p, { pos: mv.to }) : p; })).com;
+  const residual = after.map((v, k) => target[k] - v);
+  const reached = [0, 1, 2].every(k => !axes[k] || Math.abs(residual[k]) < 0.05);
+  return { moves, before: com, after, target, residual, reached, axes, notes };
+}
+
+/* ---------- state + history ---------- */
+let doc = normDoc(store.get(WORK_KEY, null) || SAMPLE);
+if (!doc.components.length && !store.get(WORK_KEY, null)) doc = normDoc(SAMPLE);
+let snap = JSON.stringify(doc), hist = [], fut = [];
+let selId = null, optPreview = null;
+const ui = Object.assign({ tab: 'parts', labels: false, snap: '1', axes: [true, true, false] }, store.get(UI_KEY, {}));
+const saveUi = () => store.set(UI_KEY, ui);
+const part = id => doc.components.find(p => p.id === id);
+
+function commit() {
+  const s = JSON.stringify(doc);
+  if (s === snap) return;
+  hist.push(snap); if (hist.length > 300) hist.shift();
+  fut = []; snap = s; store.set(WORK_KEY, doc);
+  clearPreview(); updateUndo();
+}
+function restore(s) {
+  snap = s; doc = normDoc(JSON.parse(s)); store.set(WORK_KEY, doc);
+  if (selId && !part(selId)) selId = null;
+  clearPreview(); renderAll(); updateUndo();
+}
+function undo() { if (!hist.length) return; fut.push(snap); restore(hist.pop()); }
+function redo() { if (!fut.length) return; hist.push(snap); restore(fut.pop()); }
+function updateUndo() { $('#undoBtn').disabled = !hist.length; $('#redoBtn').disabled = !fut.length; }
+
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+
+/* ---------- 3D view ---------- */
+let V = null;
+const probe = $('#probe');
+const cssColor = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+
+function initView() {
+  if (!window.THREE || !THREE.OrbitControls || !THREE.TransformControls) throw new Error('the 3D library did not load');
+  const el = $('#view');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  el.prepend(renderer.domElement);
+  renderer.domElement.tabIndex = 0;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 1, 100000);
+  camera.up.set(0, 0, 1);
+  camera.position.set(330, -390, 260);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8892a0, 0.85); hemi.position.set(0, 0, 1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(200, -260, 420); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(-250, 220, -80); scene.add(fill);
+  const axes = new THREE.AxesHelper(60); axes.material.depthTest = false; axes.renderOrder = 2; scene.add(axes);
+  const partsRoot = new THREE.Group(), ghostRoot = new THREE.Group(); scene.add(partsRoot, ghostRoot);
+
+  const top = { depthTest: false, depthWrite: false, transparent: true };
+  const com = new THREE.Group();
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 6, i * Math.PI / 2, Math.PI / 2, j * Math.PI / 2, Math.PI / 2),
+      new THREE.MeshBasicMaterial(Object.assign({ color: (i + j) % 2 ? 0x111111 : 0xf5c400 }, top)));
+    m.renderOrder = 20; com.add(m);
+  }
+  com.children.forEach(m => m.rotation.x = Math.PI / 2);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.3, 40), new THREE.MeshBasicMaterial(Object.assign({ color: 0x111111, side: THREE.DoubleSide }, top)));
+  ring.renderOrder = 19; com.add(ring);
+  const line = (color, opacity = 1) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial(Object.assign({ color, opacity }, top))); l.renderOrder = 18; return l; };
+  const drop = line(0x9a7b00), axisLine = line(0x00a862, 0.85);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial(Object.assign({ color: 0x111111, opacity: 0.35 }, top)));
+  shadow.renderOrder = 17;
+  const tgt = new THREE.Group();
+  const tRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.9, 48), new THREE.MeshBasicMaterial(Object.assign({ color: 0x00a862, side: THREE.DoubleSide }, top)));
+  tRing.renderOrder = 18; tgt.add(tRing);
+  const cross = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([[-2.6, 0, 0], [2.6, 0, 0], [0, -2.6, 0], [0, 2.6, 0]].map(v => new THREE.Vector3(...v))), new THREE.LineBasicMaterial(Object.assign({ color: 0x00a862 }, top)));
+  cross.renderOrder = 18; tgt.add(cross);
+  scene.add(com, drop, axisLine, shadow, tgt);
+
+  const tc = new THREE.TransformControls(camera, renderer.domElement);
+  tc.setSpace('world'); tc.setSize(0.8);
+  scene.add(tc);
+  const cvs = renderer.domElement;
+  // our handler is registered after TransformControls and before OrbitControls, so it can
+  // see whether the gizmo took the press, and can disable orbiting before OrbitControls runs
+  cvs.addEventListener('pointerdown', onDown);
+  const controls = new THREE.OrbitControls(camera, cvs);
+  controls.screenSpacePanning = true;
+  cvs.addEventListener('pointermove', onMove);
+  cvs.addEventListener('pointerup', onUp);
+  cvs.addEventListener('pointerleave', () => { $('#tip').hidden = true; });
+  controls.addEventListener('change', () => { com.children.at(-1).quaternion.copy(camera.quaternion); req(); });
+  tc.addEventListener('change', req);
+  tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value; if (!e.value) commit(); });
+  tc.addEventListener('objectChange', () => {
+    const g = tc.object; if (!g) return; const p = part(g.userData.id); if (!p) return;
+    p.pos = g.position.toArray().map(r2);
+    p.rot = [g.rotation.x, g.rotation.y, g.rotation.z].map(v => r2(v / deg));
+    live(p);
+  });
+
+  V = { renderer, scene, camera, controls, tc, partsRoot, ghostRoot, com, drop, axisLine, shadow, tgt, grid: null, meshes: new Map(), need: true };
+  const GEO = { box: new THREE.BoxGeometry(1, 1, 1), cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 40).rotateX(Math.PI / 2), sphere: new THREE.SphereGeometry(0.5, 32, 16) };
+  V.GEO = GEO;
+  V.EDGE = { box: new THREE.EdgesGeometry(GEO.box), cylinder: new THREE.EdgesGeometry(GEO.cylinder, 30), sphere: null };
+  applyTheme();
+  setSnap(); setMode('translate');
+  new ResizeObserver(resize).observe(el); resize();
+  (function loop() { if (V.need) { V.need = false; renderer.render(scene, camera); placeLabels(); } requestAnimationFrame(loop); })();
+  $('#loading').remove();
+}
+function req() { if (V) V.need = true; }
+function resize() {
+  if (!V) return; const el = $('#view'); const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  V.renderer.setSize(w, h, false); V.camera.aspect = w / h; V.camera.updateProjectionMatrix(); req();
+}
+function applyTheme() {
+  if (!V) return;
+  V.scene.background = new THREE.Color(cssColor('--view'));
+  if (V.grid) { V.scene.remove(V.grid); V.grid.geometry.dispose(); }
+  V.grid = new THREE.GridHelper(1000, 100, new THREE.Color(cssColor('--grid1')), new THREE.Color(cssColor('--grid2')));
+  V.grid.rotation.x = Math.PI / 2; V.scene.add(V.grid);
+  markers(); req();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+
+function rebuildScene() {
+  if (!V) return;
+  V.tc.detach();
+  for (const g of V.partsRoot.children.slice()) { g.traverse(o => o.material?.dispose?.()); V.partsRoot.remove(g); }
+  V.meshes.clear();
+  for (const p of doc.components) {
+    const g = new THREE.Group(); g.userData.id = p.id;
+    const mesh = new THREE.Mesh(V.GEO[p.shape], new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.08 }));
+    mesh.userData.id = p.id; g.add(mesh);
+    let edges = null;
+    if (V.EDGE[p.shape]) { edges = new THREE.LineSegments(V.EDGE[p.shape], new THREE.LineBasicMaterial({ transparent: true })); g.add(edges); }
+    V.partsRoot.add(g); V.meshes.set(p.id, { g, mesh, edges });
+    syncMesh(p);
+  }
+  if (selId && V.meshes.has(selId)) V.tc.attach(V.meshes.get(selId).g);
+  rebuildLabels(); markers(); req();
+}
+function syncMesh(p) {
+  const o = V && V.meshes.get(p.id); if (!o) return;
+  if (o.mesh.geometry !== V.GEO[p.shape]) { rebuildScene(); return; }
+  o.g.position.fromArray(p.pos);
+  o.g.rotation.set(p.rot[0] * deg, p.rot[1] * deg, p.rot[2] * deg);
+  o.mesh.scale.fromArray(p.size);
+  const sel = p.id === selId, m = o.mesh.material;
+  m.color.set(p.color);
+  const op = p.on ? p.opacity : Math.min(p.opacity, 0.15);
+  m.transparent = op < 1; m.opacity = op; m.depthWrite = op >= 0.5;
+  m.emissive.set(sel ? 0x00a862 : 0x000000); m.emissiveIntensity = sel ? 0.45 : 0;
+  m.needsUpdate = true;
+  if (o.edges) {
+    o.edges.scale.fromArray(p.size);
+    o.edges.material.color.set(sel ? 0x00a862 : new THREE.Color(p.color).multiplyScalar(0.45).getHex());
+    o.edges.material.opacity = p.on ? (sel ? 1 : 0.6) : 0.2;
+  }
+  req();
+}
+function modelBox() {
+  const b = new THREE.Box3();
+  if (V && V.partsRoot.children.length) b.setFromObject(V.partsRoot);
+  if (b.isEmpty()) b.set(new THREE.Vector3(-100, -100, 0), new THREE.Vector3(100, 100, 50));
+  return b;
+}
+function markers() {
+  if (!V) return;
+  const b = modelBox(), size = b.getSize(new THREE.Vector3()), r = Math.min(40, Math.max(3, Math.max(size.x, size.y, size.z) * 0.022));
+  const gz = b.min.z - 0.5;
+  V.grid.position.z = gz;
+  const { com } = massProps(doc.components);
+  const t = targetPoint(doc);
+  V.com.visible = V.drop.visible = V.shadow.visible = !!com;
+  if (com) {
+    V.com.position.fromArray(com); V.com.scale.setScalar(r);
+    V.com.children.at(-1).quaternion.copy(V.camera.quaternion);
+    V.drop.geometry.setFromPoints([new THREE.Vector3(...com), new THREE.Vector3(com[0], com[1], gz)]);
+    V.shadow.position.set(com[0], com[1], gz + 0.2); V.shadow.scale.setScalar(r * 0.8);
+  }
+  V.tgt.position.fromArray(t); V.tgt.scale.setScalar(r);
+  V.axisLine.geometry.setFromPoints([new THREE.Vector3(t[0], t[1], gz), new THREE.Vector3(t[0], t[1], Math.max(b.max.z, t[2]) + r * 4)]);
+  req();
+}
+function fit(dir) {
+  if (!V) return;
+  const b = modelBox(), c = b.getCenter(new THREE.Vector3()), rad = Math.max(30, b.getSize(new THREE.Vector3()).length() / 2);
+  const dist = rad / Math.sin(V.camera.fov * deg / 2) * 0.82;
+  const d = dir ? new THREE.Vector3(...dir).normalize() : V.camera.position.clone().sub(V.controls.target).normalize();
+  V.controls.target.copy(c); V.camera.position.copy(c).addScaledVector(d, dist);
+  V.camera.near = dist / 200; V.camera.far = dist * 50; V.camera.updateProjectionMatrix();
+  V.controls.update(); markers(); req();
+}
+const VIEWS = { top: [0, -0.001, 1], front: [1, 0, 0.0001], side: [0, -1, 0.0001], iso: [0.62, -0.72, 0.5] };
+function setMode(m) {
+  if (!V) return; V.tc.setMode(m); V.tc.setSpace(m === 'rotate' ? 'local' : 'world');
+  $('#modeMove').setAttribute('aria-pressed', m === 'translate'); $('#modeRot').setAttribute('aria-pressed', m === 'rotate'); req();
+}
+function setSnap() { if (!V) return; const s = parseFloat(ui.snap) || 0; V.tc.setTranslationSnap(s || null); V.tc.setRotationSnap(s ? 15 * deg : null); }
+
+/* pointer: hover tooltip, click to select, drag a part directly */
+let raycaster = null, ndc = null, drag = null, down = null, hoverQueued = false;
+function pick(e) {
+  raycaster = raycaster || new THREE.Raycaster(); ndc = ndc || new THREE.Vector2();
+  const r = V.renderer.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  raycaster.setFromCamera(ndc, V.camera);
+  const hits = raycaster.intersectObjects(V.partsRoot.children, true).filter(h => h.object.isMesh);
+  return hits.find(h => part(h.object.userData.id)?.on) || hits[0] || null;
+}
+function snapV(v) { const s = parseFloat(ui.snap) || 0; return s ? Math.round(v / s) * s : r2(v); }
+function onDown(e) {
+  down = { x: e.clientX, y: e.clientY, gizmo: V.tc.dragging };
+  if (e.button !== 0 || V.tc.dragging) return;
+  const h = pick(e); if (!h) return;
+  const id = h.object.userData.id; select(id);
+  const g = V.meshes.get(id).g;
+  let n = new THREE.Vector3(0, 0, 1);
+  if (e.shiftKey) { n = V.camera.getWorldDirection(new THREE.Vector3()); n.z = 0; if (n.lengthSq() < 1e-6) n.set(1, 0, 0); n.normalize(); }
+  drag = { id, vertical: e.shiftKey, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, h.point), off: g.position.clone().sub(h.point), moved: false };
+  V.controls.enabled = false;
+  V.renderer.domElement.setPointerCapture(e.pointerId);
+  $('#tip').hidden = true;
+}
+function onMove(e) {
+  if (drag) {
+    const r = V.renderer.domElement.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    raycaster.setFromCamera(ndc, V.camera);
+    const pt = raycaster.ray.intersectPlane(drag.plane, new THREE.Vector3()); if (!pt) return;
+    pt.add(drag.off);
+    const p = part(drag.id);
+    if (drag.vertical) p.pos[2] = snapV(pt.z); else { p.pos[0] = snapV(pt.x); p.pos[1] = snapV(pt.y); }
+    drag.moved = true; live(p); return;
+  }
+  if (e.buttons || hoverQueued) return;
+  hoverQueued = true;
+  requestAnimationFrame(() => {
+    hoverQueued = false; if (!V) return;
+    const tip = $('#tip'), h = V.tc.axis ? null : pick(e);
+    V.renderer.domElement.style.cursor = h ? 'grab' : '';
+    if (!h) { tip.hidden = true; return; }
+    const p = part(h.object.userData.id), r = $('#view').getBoundingClientRect();
+    tip.textContent = `${p.name} · ${fm(p.mass)} · (${f1(p.pos[0])}, ${f1(p.pos[1])}, ${f1(p.pos[2])})`;
+    tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.hidden = false;
+  });
+}
+function onUp(e) {
+  if (drag) { V.controls.enabled = true; const moved = drag.moved; drag = null; if (moved) { commit(); renderEditor(); } return; }
+  if (down && !down.gizmo && e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4 && !pick(e)) select(null);
+  down = null;
+}
+
+/* labels */
+function rebuildLabels() {
+  const box = $('#labels'); box.textContent = '';
+  if (!ui.labels || !V) return;
+  for (const p of doc.components) { const d = document.createElement('div'); d.className = 'lbl'; d.dataset.id = p.id; d.textContent = p.name; box.append(d); }
+  req();
+}
+function placeLabels() {
+  if (!ui.labels) return;
+  const el = $('#view'), w = el.clientWidth, h = el.clientHeight, v = new THREE.Vector3();
+  for (const d of $('#labels').children) {
+    const p = part(d.dataset.id); if (!p) continue;
+    v.fromArray(p.pos).project(V.camera);
+    d.hidden = v.z > 1 || !p.on;
+    d.style.left = ((v.x + 1) / 2 * w) + 'px'; d.style.top = ((1 - v.y) / 2 * h) + 'px';
+  }
+}
+
+/* optimizer preview ghosts */
+function clearPreview() {
+  optPreview = null;
+  if (V) { for (const o of V.ghostRoot.children.slice()) { o.material?.dispose?.(); V.ghostRoot.remove(o); } req(); }
+  const r = $('#optResult'); if (r) r.textContent = '';
+}
+function showGhosts(res) {
+  if (!V) return;
+  for (const o of V.ghostRoot.children.slice()) { o.material?.dispose?.(); V.ghostRoot.remove(o); }
+  for (const mv of res.moves) {
+    const p = part(mv.id); if (!p) continue;
+    const geo = V.EDGE[p.shape] || new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.5, 1));
+    const gh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x00a862, depthTest: false, transparent: true }));
+    gh.renderOrder = 15; gh.position.fromArray(mv.to); gh.rotation.set(p.rot[0] * deg, p.rot[1] * deg, p.rot[2] * deg); gh.scale.fromArray(p.size);
+    const arrow = new THREE.ArrowHelper(new THREE.Vector3(...mv.to).sub(new THREE.Vector3(...mv.from)).normalize(), new THREE.Vector3(...mv.from), new THREE.Vector3(...mv.to).distanceTo(new THREE.Vector3(...mv.from)), 0x00a862);
+    V.ghostRoot.add(gh, arrow);
+  }
+  req();
+}
+
+/* ---------- panel rendering ---------- */
+function rowHtml(p, M) {
+  const share = M > 0 && p.on ? p.mass / M * 100 : 0;
+  const n = (k, v) => `<td class="n"><input type="number" step="0.1" data-k="${k}" value="${r2(v)}" aria-label="${k}"></td>`;
+  return `<tr data-id="${esc(p.id)}" class="${p.id === selId ? 'sel' : ''} ${p.on ? '' : 'off'}">
+    <td><input type="checkbox" data-k="on" ${p.on ? 'checked' : ''} aria-label="Include ${esc(p.name)}"></td>
+    <td><div class="nm"><span class="sw" style="background:${esc(p.color)}"></span><input type="text" data-k="name" value="${esc(p.name)}" aria-label="Name"></div><div class="share" title="${share.toFixed(1)}% of total mass"><i style="width:${share.toFixed(2)}%"></i></div></td>
+    <td class="m"><input type="number" step="0.1" min="0" data-k="mass" value="${r2(p.mass)}" aria-label="Mass"></td>
+    ${n('pos.0', p.pos[0])}${n('pos.1', p.pos[1])}${n('pos.2', p.pos[2])}</tr>`;
+}
+function renderParts() {
+  const { M } = massProps(doc.components);
+  $('#partsBody').innerHTML = doc.components.map(p => rowHtml(p, M)).join('') || `<tr><td colspan="6" class="note" style="padding:14px 4px">No parts yet. Use “Add part”, or import a file under Save &amp; import.</td></tr>`;
+  $('#partCount').textContent = doc.components.length + (doc.components.length === 1 ? ' part' : ' parts');
+  $('#dupBtn').disabled = $('#delBtn').disabled = !selId;
+}
+function refreshRow(p) {
+  const tr = $(`#partsBody tr[data-id="${CSS.escape(p.id)}"]`); if (!tr) return;
+  for (const inp of tr.querySelectorAll('input[data-k]')) {
+    if (inp === document.activeElement) continue;
+    const v = getK(p, inp.dataset.k);
+    if (inp.type === 'checkbox') inp.checked = !!v; else inp.value = typeof v === 'number' ? r2(v) : v;
+  }
+  tr.classList.toggle('off', !p.on);
+}
+function refreshShares() {
+  const { M } = massProps(doc.components);
+  for (const tr of $('#partsBody').children) {
+    const p = part(tr.dataset.id); const i = tr.querySelector('.share i'); if (!p || !i) continue;
+    const s = M > 0 && p.on ? p.mass / M * 100 : 0; i.style.width = s.toFixed(2) + '%'; i.parentNode.title = s.toFixed(1) + '% of total mass';
+  }
+}
+const getK = (p, k) => k.split('.').reduce((o, s) => o?.[s], p);
+function setK(p, k, el) {
+  const path = k.split('.'), last = path.pop(), o = path.reduce((a, s) => a[s], p);
+  if (el.type === 'checkbox') o[last] = el.checked;
+  else if (k === 'name') o[last] = el.value;
+  else if (k === 'shape' || k === 'color') o[last] = el.value;
+  else if (k.startsWith('opt.min') || k.startsWith('opt.max')) o[last] = optNum(el.value);
+  else if (k === 'mass') o[last] = Math.max(0, num(el.value));
+  else if (k.startsWith('size')) o[last] = Math.max(0.1, num(el.value, 0.1));
+  else if (k === 'opacity') o[last] = Math.min(1, Math.max(0.1, num(el.value, 1)));
+  else if (k === 'opt.cost') o[last] = Math.max(0.01, num(el.value, 1));
+  else o[last] = num(el.value);
+}
+function renderEditor() {
+  const p = part(selId), box = $('#editor');
+  if (!p) { box.innerHTML = `<div class="card"><p class="note" style="margin:0">Select a part in the 3D view or the table to edit its shape, size, rotation and optimizer limits. Drag parts in the view, or use the Move / Rotate gizmo arrows for exact axes.</p></div>`; return; }
+  const cyl = p.shape === 'cylinder';
+  const lab = cyl ? ['Ø x', 'Ø y', 'height'] : p.shape === 'sphere' ? ['Ø x', 'Ø y', 'Ø z'] : ['x', 'y', 'z'];
+  const tri = (k, vals, step = 0.1) => vals.map((v, i) => `<input type="number" step="${step}" data-k="${k}.${i}" value="${v == null ? '' : r2(v)}" aria-label="${k} ${'xyz'[i]}" ${k.startsWith('opt.m') ? 'placeholder="none"' : ''}>`).join('');
+  box.innerHTML = `<div class="card" data-id="${esc(p.id)}">
+    <h3><span class="sw" style="background:${esc(p.color)};width:14px;height:14px"></span>${esc(p.name)}</h3>
+    <div class="fgrid">
+      <label>Name</label><input class="span3" type="text" data-k="name" value="${esc(p.name)}">
+      <label>Mass g</label><input type="number" step="0.1" min="0" data-k="mass" value="${r2(p.mass)}">
+      <select data-k="shape" aria-label="Shape">${SHAPES.map(s => `<option ${s === p.shape ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <input type="color" data-k="color" value="${esc(p.color)}" aria-label="Colour" style="padding:2px">
+      <span></span><span class="axh">x</span><span class="axh">y</span><span class="axh">z</span>
+      <label>Position mm</label>${tri('pos', p.pos)}
+      <label>Rotation °</label>${tri('rot', p.rot, 1)}
+      <span></span>${lab.map(l => `<span class="axh">${l}</span>`).join('')}
+      <label>Size mm</label>${tri('size', p.size)}
+      <label>Opacity</label><input class="span3" type="range" min="0.1" max="1" step="0.05" data-k="opacity" value="${p.opacity}" style="accent-color:var(--accent);padding:0;border:0">
+    </div>
+    <div class="row" style="margin-top:10px;gap:16px">
+      <label class="chk"><input type="checkbox" data-k="on" ${p.on ? 'checked' : ''}> Included</label>
+      <label class="chk"><input type="checkbox" data-k="thrust" ${p.thrust ? 'checked' : ''}> Thrust point (motor)</label>
+    </div>
+    <h3 style="margin-top:14px;font-size:15px">Optimizer</h3>
+    <div class="fgrid">
+      <span></span><span class="axh">x</span><span class="axh">y</span><span class="axh">z</span>
+      <label>May move</label>${[0, 1, 2].map(i => `<label class="chk" style="justify-content:center"><input type="checkbox" data-k="opt.axes.${i}" ${p.opt.axes[i] ? 'checked' : ''} aria-label="May move along ${'xyz'[i]}"></label>`).join('')}
+      <label>Min mm</label>${tri('opt.min', p.opt.min)}
+      <label>Max mm</label>${tri('opt.max', p.opt.max)}
+      <label>Move cost</label><input type="number" step="0.1" min="0.01" data-k="opt.cost" value="${p.opt.cost}"><span class="note span3" style="grid-column:span 2">Higher = solver prefers to move other parts</span>
+    </div>
+  </div>`;
+}
+function refreshEditor(p) {
+  const card = $('#editor .card'); if (!card || card.dataset.id !== p.id) return;
+  for (const inp of card.querySelectorAll('input[data-k]')) {
+    if (inp === document.activeElement || inp.type === 'color') continue;
+    const v = getK(p, inp.dataset.k);
+    if (inp.type === 'checkbox') inp.checked = !!v; else inp.value = v == null ? '' : (typeof v === 'number' ? r2(v) : v);
+  }
+}
+function renderOpt() {
+  const t = doc.target, tp = targetPoint(doc), tc = thrustCentre(doc.components);
+  $('#tmThrust').checked = t.mode === 'thrust'; $('#tmCustom').checked = t.mode === 'custom';
+  ['tx', 'ty', 'tz'].forEach((id, k) => { const el = $('#' + id); el.disabled = t.mode === 'thrust' && !!tc; if (el !== document.activeElement) el.value = r2(tp[k]); });
+  const nT = doc.components.filter(p => p.on && p.thrust).length;
+  $('#thrustNote').textContent = t.mode === 'thrust' ? (tc ? `Average of ${nT} thrust point${nT === 1 ? '' : 's'}. For a level hover the center of mass should sit on the green thrust axis (x and y match).` : 'No parts are marked as thrust points, so the custom point is used. Tick “Thrust point” on your motors.') : 'The green ring in the view marks this point.';
+  [0, 1, 2].forEach(k => $('#oax' + k).checked = !!ui.axes[k]);
+  const rows = doc.components.map(p => {
+    const lim = [0, 1, 2].filter(k => p.opt.axes[k]).map(k => `${'xyz'[k]} ${p.opt.min[k] == null ? '−∞' : f1(p.opt.min[k])}…${p.opt.max[k] == null ? '∞' : f1(p.opt.max[k])}`).join(', ');
+    return `<tr data-id="${esc(p.id)}" class="${p.on ? '' : 'off'}"><td><button class="btn" style="border:0;padding:2px 0;min-height:0;background:none;text-align:left;white-space:normal" data-edit="1">${esc(p.name)}</button></td>
+      ${[0, 1, 2].map(k => `<td><input type="checkbox" data-k="opt.axes.${k}" ${p.opt.axes[k] ? 'checked' : ''} aria-label="${esc(p.name)} may move along ${'xyz'[k]}" style="accent-color:var(--accent)"></td>`).join('')}
+      <td class="note" style="font-size:12px">${lim ? esc(lim) : '—'}</td></tr>`;
+  }).join('');
+  $('#optTable').innerHTML = `<thead><tr><th>Part</th><th>x</th><th>y</th><th>z</th><th>Limits mm</th></tr></thead><tbody>${rows}</tbody>`;
+}
+function renderOptResult() {
+  const box = $('#optResult'), r = optPreview;
+  if (!r) { box.textContent = ''; return; }
+  if (r.error) { box.innerHTML = `<div class="res bad">${esc(r.error)}</div>`; return; }
+  const ax = [0, 1, 2].filter(k => r.axes[k]);
+  const head = r.reached ? `Target reached on ${ax.map(k => 'xyz'[k]).join(', ')}.` : `Limits stop the solver short of the target.`;
+  const resid = ax.map(k => `${'xyz'[k]} ${sg(r.residual[k])}`).join(' · ');
+  const rows = r.moves.map(m => `<tr><td>${esc(m.name)}</td>${[0, 1, 2].map(k => `<td>${Math.abs(m.to[k] - m.from[k]) > 0.005 ? sg(m.to[k] - m.from[k]) : '·'}</td>`).join('')}</tr>`).join('');
+  box.innerHTML = `<div class="res ${r.reached ? '' : 'bad'}"><b>${head}</b>
+    <p class="mono" style="margin:4px 0">COM (${r.after.map(f1).join(', ')}) mm, was (${r.before.map(f1).join(', ')})${r.reached ? '' : `<br>Still off by ${resid} mm. Widen limits or let more parts move.`}</p>
+    ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join('')}
+    ${r.moves.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Move</th><th>Δx</th><th>Δy</th><th>Δz</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Green outlines in the view show the new positions. The solver does not check for parts overlapping.</p>
+    <div class="row"><button class="btn pri" id="applyOpt">Apply moves</button><button class="btn" id="discardOpt">Discard</button></div>` : '<p class="note">No moves needed or possible.</p>'}</div>`;
+}
+function renderInertia() {
+  const { M, com } = massProps(doc.components);
+  if (!com) { $('#inTable').innerHTML = '<tr><td class="note">Add parts with mass to see inertia.</td></tr>'; $('#prTable').innerHTML = ''; $('#massTable').innerHTML = ''; return; }
+  const I = inertiaTensor(doc.components, com).map(r => r.map(v => v * 1e-6)); // g*mm^2 -> g*m^2
+  const f = v => Math.abs(v) < 5e-5 ? '0.000' : v.toFixed(Math.abs(v) >= 100 ? 1 : 3);
+  $('#inTable').innerHTML = `<thead><tr><th></th><th>x</th><th>y</th><th>z</th></tr></thead><tbody>${I.map((r, i) => `<tr><td>${'xyz'[i]}</td>${r.map(v => `<td>${f(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const e = eigSym(I);
+  $('#prTable').innerHTML = `<thead><tr><th>Axis</th><th>g·m²</th><th>Radius of gyration mm</th></tr></thead><tbody>${e.map((v, i) => `<tr><td>I${i + 1}</td><td>${f(v)}</td><td>${f1(Math.sqrt(Math.max(0, v) / M) * 1000)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="3" class="note" style="text-align:left;white-space:normal">Diagonal: Ixx ${f(I[0][0])} (roll), Iyy ${f(I[1][1])} (pitch), Izz ${f(I[2][2])} (yaw). Off-diagonal entries are the negative products of inertia.</td></tr></tfoot>`;
+  const rows = doc.components.filter(p => p.on && p.mass > 0).sort((a, b) => b.mass - a.mass);
+  $('#massTable').innerHTML = `<thead><tr><th>Part</th><th>g</th><th>%</th></tr></thead><tbody>${rows.map(p => `<tr><td>${esc(p.name)}</td><td>${f1(p.mass)}</td><td>${(p.mass / M * 100).toFixed(1)}</td></tr>`).join('')}</tbody>`;
+}
+function updateResults() {
+  const { M, com } = massProps(doc.components), t = targetPoint(doc);
+  ['cx', 'cy', 'cz'].forEach((id, k) => $('#' + id).textContent = com ? f1(com[k]) : '–');
+  $('#mTot').textContent = fm(M);
+  const thrust = doc.target.mode === 'thrust' && thrustCentre(doc.components);
+  $('#dLbl').textContent = thrust ? 'Offset from thrust center' : 'Offset from target';
+  if (com) {
+    const d = com.map((v, k) => v - t[k]), h = Math.hypot(d[0], d[1]);
+    $('#dTot').textContent = `${f1(h)} mm horiz · z ${sg(d[2])}`;
+    $('#dTot').title = `Δx ${sg(d[0])}, Δy ${sg(d[1])}, Δz ${sg(d[2])} mm`;
+    $('#dTot').style.color = h > 2 ? 'var(--warn)' : '';
+  } else { $('#dTot').textContent = '–'; $('#dTot').style.color = ''; }
+  if (ui.tab === 'inertia') renderInertia();
+  if (ui.tab === 'opt') renderOpt();
+  markers();
+}
+/* a live change from dragging or typing: visuals and numbers, without rebuilding the panel */
+function live(p) { syncMesh(p); refreshRow(p); refreshShares(); refreshEditor(p); updateResults(); }
+
+function select(id) {
+  if (id === selId) return;
+  const prev = selId; selId = id;
+  if (V) {
+    if (prev && part(prev)) syncMesh(part(prev));
+    if (id && V.meshes.has(id)) { syncMesh(part(id)); V.tc.attach(V.meshes.get(id).g); } else V.tc.detach();
+    req();
+  }
+  for (const tr of $('#partsBody').children) tr.classList.toggle('sel', tr.dataset.id === id);
+  $('#dupBtn').disabled = $('#delBtn').disabled = !id;
+  renderEditor();
+  if (id) $(`#partsBody tr[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+function renderAll() {
+  $('#docName').value = doc.name;
+  renderParts(); renderEditor(); rebuildScene(); updateResults(); renderOpt();
+  if (ui.tab === 'files') renderCfgs();
+}
+function setTab(t) {
+  ui.tab = t; saveUi();
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
+  document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== 'tab-' + t);
+  if (t === 'inertia') renderInertia(); if (t === 'opt') renderOpt(); if (t === 'files') renderCfgs();
+}
+
+/* ---------- part operations ---------- */
+function addPart() {
+  const { com } = massProps(doc.components);
+  const p = normPart({ name: 'New part', mass: 10, pos: com ? com.map(r2) : [0, 0, 0], size: [20, 20, 10] }, doc.components.length);
+  doc.components.push(p); selId = p.id; commit(); renderAll(); setTab('parts');
+  setTimeout(() => { const i = $('#editor input[data-k=name]'); i?.focus(); i?.select(); }, 0);
+}
+function dupPart() {
+  const p = part(selId); if (!p) return;
+  const c = normPart(Object.assign(clone(p), { id: '', name: p.name + ' copy', pos: [p.pos[0], -p.pos[1] || p.pos[1] + 20, p.pos[2]] }));
+  doc.components.splice(doc.components.indexOf(p) + 1, 0, c); selId = c.id; commit(); renderAll();
+}
+function delPart() {
+  const p = part(selId); if (!p) return;
+  doc.components = doc.components.filter(q => q !== p); selId = null; commit(); renderAll(); toast(`Deleted “${p.name}”. Undo brings it back.`);
+}
+
+/* ---------- configurations ---------- */
+let cfgDb = null, sharedCfgs = [], dlCap = null;
+const summary = d => { const m = massProps(d.components); return { mass: m.M, com: m.com, n: d.components.length }; };
+function allCfgs() {
+  const local = store.get(CFG_KEY, []).map(c => Object.assign({}, c, { src: 'browser' }));
+  return sharedCfgs.concat(local).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+}
+function renderCfgs() {
+  $('#storeNote').textContent = cfgDb ? 'Saved on this page: anyone you share it with sees the same list. Older browser-only saves are tagged.' : 'Saved in this browser. Use Download JSON to keep a file or move it to another computer.';
+  const list = allCfgs();
+  $('#cfgList').innerHTML = list.length ? list.map(c => {
+    const when = c.savedAt ? new Date(c.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const com = Array.isArray(c.com) ? `COM (${c.com.map(f1).join(', ')})` : '';
+    return `<li data-id="${esc(c.id)}" data-src="${c.src}"><div class="t">${esc(c.name)}${cfgDb && c.src === 'browser' ? '<span class="tag">this browser</span>' : ''}</div>
+      <div class="s">${esc(c.n)} parts · ${esc(fm(+c.mass || 0))} · ${esc(com)} · ${esc(when)}</div>
+      <div class="b"><button class="btn" data-act="load">Load</button><button class="btn danger" data-act="del">Delete</button></div></li>`;
+  }).join('') : '<li><span class="note">No saved configurations yet. Name this one at the top of the page, then press Save.</span></li>';
+}
+async function saveCfg(asCopy) {
+  let name = (doc.name || 'Untitled drone').trim();
+  const list = allCfgs();
+  if (asCopy) { let i = 2; const base = name.replace(/ \(\d+\)$/, ''); while (list.some(c => c.name === name)) name = `${base} (${i++})`; doc.name = name; $('#docName').value = name; commit(); }
+  const entry = Object.assign({ name, savedAt: new Date().toISOString(), data: clone(doc) }, summary(doc));
+  try {
+    if (cfgDb) {
+      const ex = !asCopy && sharedCfgs.find(c => c.name === name);
+      const id = ex ? ex.id : (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'config') + '-' + uid();
+      await cfgDb.collection('configs').doc(id).set(entry);
+    } else {
+      const local = store.get(CFG_KEY, []);
+      const i = asCopy ? -1 : local.findIndex(c => c.name === name);
+      entry.id = i >= 0 ? local[i].id : uid();
+      if (i >= 0) local[i] = entry; else local.unshift(entry);
+      if (!store.set(CFG_KEY, local)) throw new Error('browser storage is unavailable here; use Download JSON');
+    }
+    toast(`Saved “${name}”`); renderCfgs();
+  } catch (e) { toast('Could not save: ' + (e?.message || e)); }
+}
+function loadCfg(c) {
+  doc = normDoc(c.data); selId = null; commit(); renderAll(); if (V) fit(); toast(`Loaded “${doc.name}”`);
+}
+async function delCfg(c) {
+  try {
+    if (c.src === 'page' && cfgDb) await cfgDb.collection('configs').doc(c.id).delete();
+    else store.set(CFG_KEY, store.get(CFG_KEY, []).filter(x => x.id !== c.id));
+    toast(`Deleted “${c.name}”`); renderCfgs();
+  } catch (e) { toast('Could not delete: ' + (e?.message || e)); }
+}
+
+/* ---------- import / export ---------- */
+function toCsv(d) {
+  const q = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const head = ['name', 'mass_g', 'x_mm', 'y_mm', 'z_mm', 'size_x_mm', 'size_y_mm', 'size_z_mm', 'rot_x_deg', 'rot_y_deg', 'rot_z_deg', 'shape', 'color', 'included', 'thrust'];
+  return [head.join(',')].concat(d.components.map(p => [p.name, p.mass, ...p.pos, ...p.size, ...p.rot, p.shape, p.color, p.on, p.thrust].map(q).join(','))).join('\n') + '\n';
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; } else cell += ch; }
+    else if (ch === '"') inQ = true;
+    else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+function csvToParts(text, lenF, massF) {
+  const rows = parseCsv(text); if (!rows.length) throw new Error('the CSV is empty');
+  const hasHead = rows[0].some(c => /[a-z]/i.test(c) && !Number.isFinite(+c)) && !Number.isFinite(parseFloat(rows[0][1]));
+  const head = hasHead ? rows[0].map(h => h.trim().toLowerCase()) : ['name', 'mass', 'x', 'y', 'z'];
+  const col = re => head.findIndex(h => re.test(h));
+  const C = {
+    name: col(/^(name|part|component|item|description)/), mass: col(/^(mass|weight|m\b|m_|g$|grams)/),
+    x: col(/^(x|pos_?x|x_|cx|com_?x)\b|^x[_ ]/), y: col(/^(y|pos_?y|y_|cy|com_?y)\b|^y[_ ]/), z: col(/^(z|pos_?z|z_|cz|com_?z)\b|^z[_ ]/),
+    sx: col(/^(size_?x|sx|length|len|dx|l\b)/), sy: col(/^(size_?y|sy|width|dy|w\b)/), sz: col(/^(size_?z|sz|height|dz|h\b)/),
+    rx: col(/^(rot_?x|rx|roll)/), ry: col(/^(rot_?y|ry|pitch)/), rz: col(/^(rot_?z|rz|yaw)/),
+    shape: col(/^shape/), color: col(/^(color|colour)/), on: col(/^(included|on|enabled)/), thrust: col(/^thrust/)
+  };
+  if (C.mass < 0 || C.x < 0 || C.y < 0 || C.z < 0) throw new Error('could not find mass, x, y and z columns');
+  const g = (r, i, d) => i >= 0 && r[i] !== undefined && r[i].trim() !== '' ? r[i].trim() : d;
+  const b = v => !/^(false|0|no|n|off)$/i.test(String(v));
+  return rows.slice(hasHead ? 1 : 0).map((r, i) => ({
+    name: g(r, C.name, 'Part ' + (i + 1)), mass: num(g(r, C.mass, 0)) * massF,
+    pos: [num(g(r, C.x, 0)) * lenF, num(g(r, C.y, 0)) * lenF, num(g(r, C.z, 0)) * lenF],
+    size: [num(g(r, C.sx, 20 / lenF)) * lenF, num(g(r, C.sy, 20 / lenF)) * lenF, num(g(r, C.sz, 20 / lenF)) * lenF],
+    rot: [num(g(r, C.rx, 0)), num(g(r, C.ry, 0)), num(g(r, C.rz, 0))],
+    shape: String(g(r, C.shape, 'box')).toLowerCase(), color: g(r, C.color, ''), on: b(g(r, C.on, true)),
+    thrust: C.thrust >= 0 ? b(g(r, C.thrust, false)) : /motor/i.test(g(r, C.name, ''))
+  }));
+}
+function importText(text, fileName = '') {
+  const msg = $('#impMsg');
+  try {
+    text = String(text).replace(/^﻿/, '');
+    const t = text.trim(); if (!t) throw new Error('nothing to import');
+    let incoming, name = null, target = null, src = 'file';
+    if (t[0] === '{' || t[0] === '[') {
+      const j = JSON.parse(t);
+      const comps = Array.isArray(j) ? j : j.components;
+      if (!Array.isArray(comps)) throw new Error('the JSON has no "components" list');
+      incoming = comps; name = j.name || null; target = j.target || null; src = j.source === 'fusion360' ? 'Fusion 360' : 'JSON';
+    } else { incoming = csvToParts(t, +$('#impLen').value, +$('#impMass').value); src = 'CSV'; name = fileName.replace(/\.[^.]+$/, '') || null; }
+    let parts = incoming.map((p, i) => normPart(Object.assign({}, p, { id: '' }), doc.components.length + i));
+    if ($('#impYup').checked) parts = parts.map(p => Object.assign(p, { pos: [p.pos[0], -p.pos[2], p.pos[1]], size: [p.size[0], p.size[2], p.size[1]] }));
+    if ($('#impMode').value === 'replace') { doc.components = parts; if (name) doc.name = String(name); if (target) doc.target = normDoc({ target }).target; }
+    else doc.components = doc.components.concat(parts);
+    selId = null; commit(); renderAll(); if (V) fit();
+    const zero = parts.filter(p => !p.mass).length;
+    msg.textContent = `Imported ${parts.length} parts from ${src}.` + (zero ? ` ${zero} have no mass: enter their masses in the Parts tab.` : '');
+    toast(`Imported ${parts.length} parts`);
+  } catch (e) { msg.textContent = 'Import failed: ' + (e?.message || e); }
+}
+async function giveFile(name, text, type) {
+  $('#expText').value = text; $('#expWrap').hidden = false;
+  if (dlCap) { try { await dlCap.save({ filename: name, data: new Blob([text], { type }) }); return; } catch (e) { if (e?.code !== 'unavailable') return; } }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch { }
+}
+function copyText(text, ta) {
+  const ok = () => toast('Copied');
+  const fail = () => { if (ta) { ta.focus(); ta.select(); } toast('Select the text and copy it'); };
+  try { navigator.clipboard.writeText(text).then(ok, fail); } catch { fail(); }
+}
+const fileBase = () => (doc.name || 'drone').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'drone';
+
+/* ---------- wiring ---------- */
+$('#docName').addEventListener('input', e => { doc.name = e.target.value; });
+$('#docName').addEventListener('change', commit);
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
+$('#addBtn').onclick = addPart; $('#dupBtn').onclick = dupPart; $('#delBtn').onclick = delPart;
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+$('#modeMove').onclick = () => setMode('translate'); $('#modeRot').onclick = () => setMode('rotate');
+$('#snapSel').value = ui.snap; $('#snapSel').onchange = e => { ui.snap = e.target.value; saveUi(); setSnap(); };
+$('#vFit').onclick = () => fit();
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => fit(VIEWS[b.dataset.view]));
+$('#lblBtn').setAttribute('aria-pressed', ui.labels);
+$('#lblBtn').onclick = () => { ui.labels = !ui.labels; saveUi(); $('#lblBtn').setAttribute('aria-pressed', ui.labels); rebuildLabels(); };
+
+function bindFields(root, getPart) {
+  root.addEventListener('input', e => {
+    const el = e.target, k = el.dataset.k; if (!k) return;
+    const p = getPart(el); if (!p) return;
+    setK(p, k, el);
+    if (k === 'shape') { renderEditor(); rebuildScene(); updateResults(); return; }
+    if (k === 'name') { const h = $('#editor h3'); if (h) h.lastChild.textContent = p.name; rebuildLabels(); }
+    if (k === 'color') { document.querySelectorAll(`[data-id="${CSS.escape(p.id)}"] .sw`).forEach(s => s.style.background = p.color); }
+    live(p);
+  });
+  root.addEventListener('change', e => {
+    const el = e.target; if (!el.dataset.k) return;
+    const p = getPart(el); if (!p) return;
+    commit();
+    if (el.dataset.k === 'on' || el.dataset.k === 'thrust' || el.dataset.k.startsWith('opt.axes')) { renderOpt(); refreshRow(p); refreshEditor(p); }
+    if (el.type === 'number' || el.type === 'text') el.value = el.dataset.k === 'name' ? getK(p, 'name') : (getK(p, el.dataset.k) ?? '');
+  });
+}
+const rowPart = el => part(el.closest('[data-id]')?.dataset.id);
+bindFields($('#partsBody'), rowPart);
+bindFields($('#editor'), rowPart);
+bindFields($('#optTable'), rowPart);
+$('#partsBody').addEventListener('focusin', e => { const p = rowPart(e.target); if (p && p.id !== selId) select(p.id); });
+$('#partsBody').addEventListener('click', e => { const p = rowPart(e.target); if (p && p.id !== selId) select(p.id); });
+$('#optTable').addEventListener('click', e => { if (!e.target.closest('[data-edit]')) return; const p = rowPart(e.target); if (!p) return; select(p.id); setTab('parts'); $('#editor')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+
+document.querySelectorAll('input[name=tmode]').forEach(r => r.onchange = () => {
+  if (r.value === 'custom' && doc.target.mode === 'thrust') { const t = targetPoint(doc); doc.target.x = r2(t[0]); doc.target.y = r2(t[1]); doc.target.z = r2(t[2]); }
+  doc.target.mode = r.value; commit(); renderOpt(); updateResults();
+});
+['tx', 'ty', 'tz'].forEach((id, k) => {
+  $('#' + id).addEventListener('input', e => { doc.target['xyz'[k]] = num(e.target.value); updateResults(); });
+  $('#' + id).addEventListener('change', commit);
+});
+[0, 1, 2].forEach(k => $('#oax' + k).onchange = e => { ui.axes[k] = e.target.checked; saveUi(); });
+$('#runOpt').onclick = () => {
+  const res = optimize(doc, ui.axes);
+  optPreview = res; renderOptResult(); if (!res.error) showGhosts(res);
+};
+$('#optResult').addEventListener('click', e => {
+  if (e.target.id === 'applyOpt' && optPreview) {
+    for (const m of optPreview.moves) { const p = part(m.id); if (p) p.pos = m.to.slice(); }
+    const n = optPreview.moves.length; commit(); renderAll(); toast(`Moved ${n} part${n === 1 ? '' : 's'}`);
+  }
+  if (e.target.id === 'discardOpt') clearPreview();
+});
+
+$('#saveBtn').onclick = () => saveCfg(false);
+$('#saveAsBtn').onclick = () => saveCfg(true);
+$('#cfgList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const li = b.closest('li'), c = allCfgs().find(x => x.id === li.dataset.id && x.src === li.dataset.src); if (!c) return;
+  if (b.dataset.act === 'load') loadCfg(c);
+  else if (b.dataset.confirm) delCfg(c);
+  else { b.dataset.confirm = '1'; b.textContent = 'Confirm delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.confirm; b.textContent = 'Delete'; } }, 3500); }
+});
+$('#expJson').onclick = () => giveFile(fileBase() + '.json', JSON.stringify(doc, null, 2), 'application/json');
+$('#expCsv').onclick = () => giveFile(fileBase() + '.csv', toCsv(doc), 'text/csv');
+$('#copyExp').onclick = () => copyText($('#expText').value, $('#expText'));
+$('#impFile').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => importText(t, f.name)); e.target.value = ''; };
+$('#impPaste').onclick = () => importText($('#impText').value);
+const pySrc = $('#fusionSrc').textContent.replace(/^\n/, '');
+$('#pyCode').textContent = pySrc;
+$('#copyPy').onclick = () => copyText(pySrc, null);
+$('#dlPy').onclick = () => giveFile('ExportDroneCOM.py', pySrc, 'text/x-python');
+$('#loadSample').onclick = () => { doc = normDoc(SAMPLE); selId = null; commit(); renderAll(); if (V) fit(); toast('Sample loaded. Undo returns to your parts.'); };
+$('#newEmpty').onclick = e => {
+  const b = e.target;
+  if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Confirm: clear all parts'; setTimeout(() => { delete b.dataset.confirm; b.textContent = 'New empty drone'; }, 3500); return; }
+  delete b.dataset.confirm; b.textContent = 'New empty drone';
+  doc = normDoc({ name: 'New drone' }); selId = null; commit(); renderAll(); toast('Cleared. Undo restores the previous parts.');
+};
+
+addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y' && !typing) { e.preventDefault(); redo(); return; }
+  if (typing || mod || e.altKey) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selId) { e.preventDefault(); delPart(); }
+  else if (k === 'w') setMode('translate');
+  else if (k === 'e') setMode('rotate');
+  else if (k === 'f') fit();
+  else if (k === 'd' && selId) dupPart();
+  else if (e.key === 'Escape') select(null);
+});
+
+/* ---------- start ---------- */
+updateUndo();
+try { initView(); } catch (err) { const l = $('#loading'); if (l) l.textContent = '3D view unavailable (' + err.message + '). The tables and calculations still work.'; }
+renderAll(); setTab(ui.tab); if (V) fit(VIEWS.iso);
+window.droneCOM = { massProps, inertiaTensor, eigSym, optimize, normDoc, csvToParts, targetPoint, get doc() { return doc; } };
+
+(async () => {
+  if (!window.claude?.use) return;
+  try {
+    const db = await claude.use('db');
+    if (db) {
+      cfgDb = db;
+      db.collection('configs').onSnapshot(s => { sharedCfgs = s.docs.map(d => Object.assign({}, d.data(), { id: d.id, src: 'page' })); if (ui.tab === 'files') renderCfgs(); }, () => { });
+      if (ui.tab === 'files') renderCfgs();
+    }
+  } catch { }
+  try { dlCap = await claude.use('downloads'); } catch { }
+})();
+}
+</script>
