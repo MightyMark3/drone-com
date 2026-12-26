@@ -10,6 +10,15 @@ named ExportDroneCOM and replace its code with this file. Then Run it.
 Output units are millimetres and grams in the design's root coordinates.
 Masses come from the physical materials assigned in Fusion, so assign real
 materials (or override the masses in the app) before exporting.
+
+Each part also carries, where Fusion provides it:
+  inertia   central inertia tensor (g*mm^2, root axes, about the part's own
+            centre of mass), built from Fusion's principal moments and axes
+            and checked against its XYZ moments; omitted when the check fails
+            or when a parent component's children were subtracted
+  area      surface area (mm^2), used by sky3-evtol-sim's thermal model
+  material  physical material name of the first solid body
+sky3-evtol-sim (src/vehicle/parts.js) reads these; the drone-com app keeps them.
 """
 import json
 import re
@@ -32,6 +41,65 @@ def physical(entity):
             adsk.fusion.CalculationAccuracy.HighCalculationAccuracy)
     except Exception:
         return entity.physicalProperties
+
+
+def central_inertia(pp):
+    """Central inertia tensor (g*mm^2, root axes) or None.
+
+    Built as sum(l_i a_i a_i^T) from the principal moments l_i and principal
+    axes a_i, which carry no sign-convention ambiguity, and accepted only when
+    its diagonal matches the XYZ moments about the origin shifted to the
+    centre of mass (parallel axis theorem; the diagonal terms are unambiguous).
+    """
+    try:
+        ok, l1, l2, l3 = pp.getPrincipalMomentsOfInertia()
+        ok2, a1, a2, a3 = pp.getPrincipalAxes()
+        ok3, xx, yy, zz, _xy, _yz, _xz = pp.getXYZMomentsOfInertia()
+        if not (ok and ok2 and ok3):
+            return None
+        lam = [l1, l2, l3]
+        axes = [[a.x, a.y, a.z] for a in (a1, a2, a3)]
+        for a in axes:
+            n = sum(v * v for v in a) ** 0.5
+            if n < 1e-12:
+                return None
+            a[:] = [v / n for v in a]
+        tensor = [[sum(lam[k] * axes[k][i] * axes[k][j] for k in range(3))
+                   for j in range(3)] for i in range(3)]
+        m = pp.mass
+        c = pp.centerOfMass
+        c = [c.x, c.y, c.z]
+        c2 = sum(v * v for v in c)
+        diag_o = [xx, yy, zz]
+        diag_c = [diag_o[i] - m * (c2 - c[i] * c[i]) for i in range(3)]
+        scale = max(abs(v) for v in diag_c + lam) or 1.0
+        if any(abs(tensor[i][i] - diag_c[i]) > 1e-3 * scale + 1e-12 for i in range(3)):
+            return None
+        # kg*cm^2 -> g*mm^2
+        return [[round(v * 1e5, 3) for v in row] for row in tensor]
+    except Exception:
+        return None
+
+
+def extras(pp, bodies=None):
+    """Optional fields for sky3-evtol-sim: inertia, area, material."""
+    out = {}
+    inertia = central_inertia(pp)
+    if inertia:
+        out["inertia"] = inertia
+    try:
+        if pp.area > 0:
+            out["area"] = round(pp.area * 100.0, 1)   # cm^2 -> mm^2
+    except Exception:
+        pass
+    for b in bodies or []:
+        try:
+            if b.material:
+                out["material"] = b.material.name
+                break
+        except Exception:
+            pass
+    return out
 
 
 def box_of(bb):
@@ -99,10 +167,12 @@ def run(context):
                 continue
             pp = physical(body)
             c = pp.centerOfMass
-            parts.append(make_part(body.name, pp.mass,
-                                   [pp.mass * c.x, pp.mass * c.y, pp.mass * c.z],
-                                   box_of(body.boundingBox), len(parts),
-                                   body.isLightBulbOn))
+            part = make_part(body.name, pp.mass,
+                             [pp.mass * c.x, pp.mass * c.y, pp.mass * c.z],
+                             box_of(body.boundingBox), len(parts),
+                             body.isLightBulbOn)
+            part.update(extras(pp, [body]))
+            parts.append(part)
 
         occurrences = root.occurrences if top_only else root.allOccurrences
         for occ in occurrences:
@@ -112,6 +182,7 @@ def run(context):
             moment = [mass * c.x, mass * c.y, mass * c.z]
             box = box_of(occ.boundingBox)
             name = occ.name if top_only else occ.fullPathName.replace("+", " / ")
+            subtracted = False
 
             if not top_only and occ.childOccurrences.count > 0:
                 # Keep only this component's own bodies: subtract the children,
@@ -129,10 +200,28 @@ def run(context):
                 box = union([box_of(b.boundingBox) for b in own]) or box
                 if mass < 1e-9:
                     mass = 0.0
+                subtracted = True
 
             if mass <= 0:
                 massless.append(name)
-            parts.append(make_part(name, mass, moment, box, len(parts), occ.isVisible))
+            part = make_part(name, mass, moment, box, len(parts), occ.isVisible)
+            if not subtracted:
+                # inertia / area describe the whole occurrence, so they only
+                # apply when no children were subtracted
+                solids = [b for b in occ.bRepBodies if b.isSolid]
+                if not solids:
+                    # material of a sub-assembly: the first solid of a child
+                    for child in occ.childOccurrences:
+                        solids = [b for b in child.bRepBodies if b.isSolid]
+                        if solids:
+                            break
+                part.update(extras(pp, solids))
+            else:
+                solids = [b for b in occ.bRepBodies if b.isSolid]
+                material = extras(None, solids).get("material") if solids else None
+                if material:
+                    part["material"] = material
+            parts.append(part)
 
         if not parts:
             ui.messageBox("No solid bodies found in this design.", "Export Drone COM")

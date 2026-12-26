@@ -63,7 +63,27 @@ Keyboard shortcuts: `W` move gizmo, `E` rotate gizmo, `F` fit the view, `D` dupl
 3. Run it with the design open. Choose one part per top-level component (a motor sub-assembly becomes one part) or one per component at every level (a parent's own bodies are separated from its children by subtracting their mass and moment). Then save the JSON.
 4. In the app, open **Save & import** and choose the file. Parts named “motor…” become thrust points. If your design is Y-up, tick “Source model is Y-up”.
 
-Imported parts are drawn as boxes the size of their bounding box, centered on their center of mass. The mass and COM are exact; only the drawing and the inertia are approximate.
+Imported parts are drawn as boxes the size of their bounding box, centered on their center of mass. The mass and COM are exact. Where Fusion reports them, the script also writes each part's central inertia tensor (`inertia`, g·mm², rebuilt from Fusion's principal moments and axes and checked against its XYZ moments), its surface area (`area`, mm²) and its material. The app uses a part's CAD tensor instead of the box estimate. Editing the part's mass scales the tensor, rotating it with the gizmo turns it, and changing its shape, size or rotation numbers drops it. A parent component whose children were subtracted gets no tensor. This part of the script has been checked against a mock of the Fusion API, not inside Fusion itself.
+
+## Using it with sky3-evtol-sim
+
+[sky3-evtol-sim](https://github.com/ManvikPasula/sky3-evtol-sim) reads these files as vehicle parts (`src/vehicle/parts.js`):
+
+- `node scripts/parts.js export tilt-2p2` writes a sim vehicle's mass items as a drone-com file.
+- Open that file here, drag parts or run the optimizer, and save.
+- `node scripts/parts.js report tilt-2p2 file.json` shows what importing it changes in the sim: mass, CG, inertia, static margin and sensor mounts. `--parts file.json` flies it in `run-mission.js` or the PX4 SITL runner.
+
+The extra fields the sim uses are kept here when you save:
+
+- `role`: battery, motor, esc, imu, gnss, mag, rangefinder, payload and so on. When missing, the sim guesses it from the name.
+- `group`
+- `area`
+- `material`
+- `mesh`
+- `rotor`
+- `tiltServo`: the name of the sim tilt servo the part moves with.
+- `inertia`
+- a document-level `sky3` block with `origin`, the sim datum in this file's mm coordinates, and `replaceGroups`, the generated mass groups the file replaces (`["*"]` for a complete CAD model).
 
 ## File formats
 
