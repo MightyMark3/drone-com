@@ -613,6 +613,7 @@ const store = {
 function extraFields(p) {
   const o = {};
   for (const k of ['role', 'group', 'material', 'mesh', 'rotor', 'tiltServo']) if (typeof p[k] === 'string' && p[k]) o[k] = p[k].slice(0, 200);
+  if (Number.isInteger(p.tiltServo) && p.tiltServo >= 0) o.tiltServo = p.tiltServo;   // servo index (sky3-parts files)
   if (Number.isFinite(+p.area) && +p.area > 0 && p.area !== '') o.area = +p.area;
   const I = tensorFrom(p.inertia);
   if (I) o.inertia = I;
@@ -684,6 +685,11 @@ function rotMat(r) { // same convention as three.js Euler 'XYZ': R = Rx * Ry * R
   const Ry = [[Math.cos(b), 0, Math.sin(b)], [0, 1, 0], [-Math.sin(b), 0, Math.cos(b)]];
   const Rz = [[Math.cos(c), -Math.sin(c), 0], [Math.sin(c), Math.cos(c), 0], [0, 0, 1]];
   return mm3(mm3(Rx, Ry), Rz);
+}
+function eulerXYZ(R) { // inverse of rotMat (three.js Euler 'XYZ'), degrees
+  const b = Math.asin(Math.max(-1, Math.min(1, R[0][2])));
+  const [a, c] = Math.abs(R[0][2]) < 0.9999999 ? [Math.atan2(-R[1][2], R[2][2]), Math.atan2(-R[0][1], R[0][0])] : [Math.atan2(R[2][1], R[1][1]), 0];
+  return [a, b, c].map(v => +(v / deg).toFixed(4) + 0);
 }
 function localInertia(p) {
   const [x, y, z] = p.size, m = p.mass;
@@ -1342,7 +1348,8 @@ function importText(text, fileName = '') {
     } else { incoming = csvToParts(t, +$('#impLen').value, +$('#impMass').value); src = 'CSV'; name = fileName.replace(/\.[^.]+$/, '') || null; }
     let parts = incoming.map((p, i) => normPart(Object.assign({}, p, { id: '' }), doc.components.length + i));
     const Yup = [[1, 0, 0], [0, 0, -1], [0, 1, 0]];   // Y-up → Z-up: (x, y, z) → (x, −z, y); a CAD tensor turns with it
-    if ($('#impYup').checked) parts = parts.map(p => Object.assign(p, { pos: [p.pos[0], -p.pos[2], p.pos[1]], size: [p.size[0], p.size[2], p.size[1]] }, p.inertia ? { inertia: mm3(mm3(Yup, p.inertia), tr3(Yup)) } : {}));
+    // a box's orientation turns as R' = Y·R·Yᵀ once its size is swapped to the new axes (the tensor turns the same way)
+    if ($('#impYup').checked) parts = parts.map(p => Object.assign(p, { pos: [p.pos[0], -p.pos[2], p.pos[1]], size: [p.size[0], p.size[2], p.size[1]], rot: eulerXYZ(mm3(mm3(Yup, rotMat(p.rot)), tr3(Yup))) }, p.inertia ? { inertia: mm3(mm3(Yup, p.inertia), tr3(Yup)) } : {}));
     if ($('#impMode').value === 'replace') { doc.components = parts; if (name) doc.name = String(name); if (target) doc.target = normDoc({ target }).target; if (sky3) doc.sky3 = clone(sky3); else delete doc.sky3; }
     else doc.components = doc.components.concat(parts);
     selId = null; commit(); renderAll(); if (V) fit();
@@ -1379,16 +1386,23 @@ document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => fit(VIEW
 $('#lblBtn').setAttribute('aria-pressed', ui.labels);
 $('#lblBtn').onclick = () => { ui.labels = !ui.labels; saveUi(); $('#lblBtn').setAttribute('aria-pressed', ui.labels); rebuildLabels(); };
 
+const inertiaMass = new WeakMap();   // part → mass its CAD tensor belongs to, while the typed mass is not positive
 function bindFields(root, getPart) {
   root.addEventListener('input', e => {
     const el = e.target, k = el.dataset.k; if (!k) return;
     const p = getPart(el); if (!p) return;
     const m0 = p.mass;
     setK(p, k, el);
-    // a CAD inertia tensor scales with mass; a new shape, size or rotation makes it stale, so fall back to the shape
+    // a CAD inertia tensor scales with mass; a new shape, size or rotation makes it stale, so fall back to the shape.
+    // Typing passes through empty / 0 ("1790" → "" → "1", "0.5" → "0"): keep the tensor and the mass it belongs to
+    // until the mass is positive again, then scale from that mass
     if (p.inertia) {
-      if (k === 'mass') { if (m0 > 0 && p.mass > 0) p.inertia = p.inertia.map(r => r.map(v => v * p.mass / m0)); else delete p.inertia; }
-      else if (k === 'shape' || k.startsWith('size') || k.startsWith('rot')) delete p.inertia;
+      if (k === 'mass') {
+        const base = inertiaMass.get(p) ?? m0;
+        if (base > 0 && p.mass > 0) { p.inertia = p.inertia.map(r => r.map(v => v * p.mass / base)); inertiaMass.delete(p); }
+        else if (base > 0) inertiaMass.set(p, base);
+        else delete p.inertia;
+      } else if (k === 'shape' || k.startsWith('size') || k.startsWith('rot')) { delete p.inertia; inertiaMass.delete(p); }
     }
     if (k === 'shape') { renderEditor(); rebuildScene(); updateResults(); return; }
     if (k === 'name') { const h = $('#editor h3'); if (h) h.lastChild.textContent = p.name; rebuildLabels(); }
